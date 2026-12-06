@@ -1,0 +1,3 @@
+- 优先使用 `<script setup>` 与清晰的组合式函数（Composables）拆分逻辑，避免单文件组件过度膨胀。
+- Props / Emits 声明明确类型与默认值；异步请求做好 loading / error / empty 三态，组件卸载时清理定时器或监听器。
+- 修改模板或 API 字段后同步检查对应前端契约测试与 `npm run build` / 类型检查，确保无隐式未定义引用。

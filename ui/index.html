@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Team Studio</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --bg-elev: #121826;
+    --bg-card: #161e2e;
+    --bg-hover: #1d273b;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #eef2f8;
+    --text-soft: #b8c2d4;
+    --muted: #7f8ca3;
+    --accent: #6366f1;
+    --accent-2: #38bdf8;
+    --accent-bg: rgba(99, 102, 241, 0.16);
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.14);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.15);
+    --red: #fb7185;
+    --red-bg: rgba(251, 113, 133, 0.15);
+    --radius: 14px;
+    --radius-sm: 9px;
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background: radial-gradient(circle at 12% 0%, rgba(99,102,241,0.12), transparent 36%),
+                radial-gradient(circle at 88% 10%, rgba(56,189,248,0.08), transparent 32%),
+                var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 12px 24px;
+    background: rgba(18, 24, 38, 0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 30; flex-wrap: wrap;
+  }
+  .brand-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .logo {
+    display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15px; letter-spacing: -0.2px;
+  }
+  .logo-icon {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; color: #fff; box-shadow: 0 4px 14px rgba(99,102,241,0.4);
+  }
+  .project-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 12px; border-radius: 10px;
+    background: var(--bg-card); border: 1px solid var(--border-strong);
+    color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .project-pill:hover { border-color: var(--accent-2); background: var(--bg-hover); }
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .lang-switch {
+    display: inline-flex; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 9px; padding: 2px;
+  }
+  .lang-switch button {
+    border: none; background: transparent; padding: 4px 9px; border-radius: 7px;
+    font-size: 12px; color: var(--muted); cursor: pointer;
+  }
+  .lang-switch button.active { background: var(--bg-hover); color: #fff; font-weight: 600; }
+
+  /* Stepper Nav */
+  nav.stepper {
+    display: flex; align-items: center; gap: 6px; padding: 10px 24px;
+    background: rgba(18, 24, 38, 0.55); border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .step-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 10px;
+    background: transparent; border: 1px solid transparent;
+    color: var(--muted); font-weight: 500; font-size: 13px; cursor: pointer;
+    transition: all 0.15s; white-space: nowrap;
+  }
+  .step-btn:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+  .step-btn.active {
+    color: #fff; background: var(--accent-bg); border-color: rgba(99,102,241,0.45); font-weight: 600;
+  }
+  .step-num {
+    width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,0.08); color: var(--text-soft);
+  }
+  .step-btn.active .step-num { background: var(--accent); color: #fff; }
+  .step-arrow { color: var(--border-strong); font-size: 12px; }
+
+  /* Buttons & Inputs */
+  button {
+    background: var(--bg-card); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    padding: 7px 14px; font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: all 0.15s; font-family: inherit;
+  }
+  button:hover { border-color: var(--accent-2); background: var(--bg-hover); }
+  button.primary {
+    background: linear-gradient(135deg, var(--accent), #4f46e5);
+    border-color: transparent; color: #fff; font-weight: 600;
+    box-shadow: 0 4px 14px rgba(99,102,241,0.3);
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  button.success { background: var(--green-bg); color: var(--green); border-color: rgba(52,211,153,0.4); font-weight: 600; }
+  button.danger { background: var(--red-bg); color: var(--red); border-color: rgba(251,113,133,0.4); }
+  button.ghost { background: transparent; border-color: transparent; color: var(--text-soft); }
+  button.ghost:hover { background: rgba(255,255,255,0.06); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  input[type="text"], select, textarea {
+    background: rgba(11, 15, 23, 0.9); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    padding: 9px 12px; font-size: 13px; font-family: inherit; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent-2); box-shadow: 0 0 0 3px rgba(56,189,248,0.12); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--border); background: var(--bg-card); color: var(--text-soft);
+  }
+  .badge.green { color: var(--green); background: var(--green-bg); border-color: rgba(52,211,153,0.35); }
+  .badge.amber { color: var(--amber); background: var(--amber-bg); border-color: rgba(251,191,36,0.35); }
+  .badge.red { color: var(--red); background: var(--red-bg); border-color: rgba(251,113,133,0.35); }
+  .badge.blue { color: var(--accent-2); background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.35); }
+
+  main { padding: 24px; max-width: 1280px; margin: 0 auto; }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .card {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow);
+  }
+  .card-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .card-title { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row-grow { flex: 1; min-width: 200px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  /* Full-Screen Visual Blueprint */
+  .bp-toolbar {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 14px 20px; background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: var(--radius); margin-bottom: 18px;
+  }
+  .seg {
+    display: inline-flex; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 10px; padding: 3px; gap: 2px;
+  }
+  .seg button { border: none; background: transparent; padding: 6px 14px; border-radius: 7px; color: var(--muted); }
+  .seg button.active { background: var(--bg-hover); color: #fff; font-weight: 600; }
+
+  .bp-hero {
+    text-align: center; padding: 56px 28px;
+    background: linear-gradient(180deg, rgba(99,102,241,0.1), rgba(18,24,38,0.9));
+    border: 1px solid rgba(99,102,241,0.3); border-radius: 18px;
+  }
+  .bp-hero h1 { margin: 0 0 10px; font-size: 26px; letter-spacing: -0.4px; }
+  .bp-hero p { margin: 0 auto 24px; max-width: 620px; color: var(--text-soft); font-size: 15px; }
+  .bp-flow-pills { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 26px; }
+
+  .bp-canvas {
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .bp-section {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius); padding: 22px 26px;
+  }
+  .bp-section h1, .bp-section h2 {
+    margin: 0 0 12px; font-size: 19px; color: #fff; letter-spacing: -0.2px;
+  }
+  .bp-section h3 { margin: 16px 0 8px; font-size: 15px; color: var(--accent-2); }
+  .bp-section p { margin: 8px 0; color: var(--text-soft); font-size: 14.5px; }
+  .bp-section ul, .bp-section ol { margin: 8px 0 8px 20px; padding: 0; color: var(--text-soft); }
+  .bp-section li { margin: 6px 0; }
+  .bp-section strong { color: #fff; }
+  .bp-section code {
+    background: rgba(56,189,248,0.12); color: var(--accent-2);
+    padding: 2px 6px; border-radius: 6px; font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .bp-section pre {
+    background: #080c13; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; overflow-x: auto; font-size: 12.5px; color: #cbd5e1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .bp-section pre code { background: none; color: inherit; padding: 0; }
+
+  .bp-edit-area {
+    width: 100%; min-height: 540px; padding: 20px; font-size: 14px; line-height: 1.65;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical;
+  }
+  .bp-refine-bar {
+    position: sticky; bottom: 18px; margin-top: 20px;
+    background: rgba(22, 30, 46, 0.94); backdrop-filter: blur(12px);
+    border: 1px solid rgba(99,102,241,0.45); border-radius: 14px;
+    padding: 12px 14px; box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+  }
+
+  /* Slide-Over Drawer for L1 Co-Creation */
+  .drawer-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.58); z-index: 60;
+    display: none; justify-content: flex-end;
+  }
+  .drawer-backdrop.open { display: flex; }
+  .drawer {
+    width: min(560px, 95vw); height: 100%; background: var(--bg-elev);
+    border-left: 1px solid var(--border-strong);
+    display: flex; flex-direction: column; padding: 20px; gap: 14px;
+    box-shadow: -12px 0 40px rgba(0,0,0,0.5);
+  }
+  .chat-feed { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+  .msg { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .msg.user { background: var(--accent-bg); border-color: rgba(99,102,241,0.4); }
+  .msg-role { font-size: 12px; font-weight: 700; color: var(--accent-2); margin-bottom: 6px; }
+  .msg.user .msg-role { color: #fff; }
+  .pill-group { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+  .pill {
+    padding: 6px 11px; border-radius: 9px; font-size: 12.5px;
+    background: var(--bg); border: 1px solid var(--border-strong); cursor: pointer; color: var(--text);
+  }
+  .pill.selected { background: var(--accent-bg); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .suggestion-card {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+    padding: 9px 11px; margin-top: 7px; font-size: 13px;
+  }
+  .suggestion-card.adopted { border-color: var(--green); background: var(--green-bg); }
+
+  /* Project Picker Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 70;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: min(740px, 96vw); max-height: 85vh; background: var(--bg-elev);
+    border: 1px solid var(--border-strong); border-radius: 16px;
+    display: flex; flex-direction: column; padding: 20px; gap: 14px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+  }
+  .proj-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 10px; overflow-y: auto; max-height: 460px; padding-right: 4px;
+  }
+  .proj-card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 13px 15px; cursor: pointer; transition: all 0.15s;
+    display: flex; flex-direction: column; gap: 6px; text-align: left;
+  }
+  .proj-card:hover { border-color: var(--accent-2); background: var(--bg-hover); transform: translateY(-1px); }
+  .proj-card.active { border-color: var(--accent); background: var(--accent-bg); }
+  .proj-path { font-size: 11.5px; color: var(--muted); word-break: break-all; }
+
+  /* Tasks & Logs */
+  .task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 14px; }
+  .task-card {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .task-card.done { border-color: rgba(52,211,153,0.45); }
+  .task-card.blocked { border-color: rgba(251,113,133,0.55); }
+  .task-card.running {
+    border-color: var(--accent-2);
+    box-shadow: 0 0 0 1px rgba(56,189,248,0.35), 0 8px 28px rgba(56,189,248,0.12);
+    background: linear-gradient(180deg, rgba(56,189,248,0.08), var(--bg-elev));
+  }
+  @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-2); display: inline-block; animation: pulseDot 1.2s infinite; }
+
+  /* Visual Pipeline & Timeline */
+  .live-task-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 12px 16px; border-radius: 12px; margin-bottom: 12px;
+    background: linear-gradient(90deg, rgba(99,102,241,0.18), rgba(56,189,248,0.12));
+    border: 1px solid rgba(56,189,248,0.45);
+  }
+  .live-task-title { font-size: 16px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px; }
+  .pipeline-wrap {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0;
+  }
+  .pipe-node {
+    flex: 1; min-width: 120px; padding: 11px 13px; border-radius: 11px;
+    background: var(--bg-card); border: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted);
+  }
+  .pipe-node.active {
+    background: rgba(56,189,248,0.14); border-color: var(--accent-2); color: #fff; font-weight: 600;
+  }
+  .pipe-node.done {
+    background: var(--green-bg); border-color: rgba(52,211,153,0.4); color: var(--green);
+  }
+  .timeline { display: flex; flex-direction: column; gap: 10px; max-height: 540px; overflow-y: auto; padding-right: 4px; }
+  .tl-item {
+    background: var(--bg-card); border: 1px solid var(--border); border-left: 3px solid var(--muted);
+    border-radius: 11px; padding: 12px 15px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .tl-item.ok { border-left-color: var(--green); }
+  .tl-item.warn { border-left-color: var(--amber); }
+  .tl-item.error { border-left-color: var(--red); }
+  .tl-item.running { border-left-color: var(--accent-2); background: rgba(56,189,248,0.06); }
+  .tl-item details { margin-top: 4px; }
+  .tl-item summary { cursor: pointer; font-size: 12px; color: var(--muted); user-select: none; }
+  .tl-item details pre {
+    margin: 8px 0 0; padding: 10px; background: #080b12; border: 1px solid var(--border);
+    border-radius: 8px; font-size: 11.5px; color: #cbd5e1; overflow-x: auto; white-space: pre-wrap;
+  }
+
+  /* Round-by-Round Visual Flow Evolution */
+  .flow-wrap { display: flex; flex-direction: column; gap: 12px; }
+  .round-card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .round-card.passed { border-color: rgba(52,211,153,0.45); }
+  .round-card.rejected { border-color: rgba(251,113,133,0.45); }
+  .round-track {
+    display: flex; align-items: stretch; gap: 6px; overflow-x: auto; padding-bottom: 4px;
+  }
+  .flow-node {
+    flex: 1; min-width: 112px; padding: 10px 11px; border-radius: 10px;
+    background: rgba(11,15,23,0.75); border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .flow-node.ok { background: var(--green-bg); border-color: rgba(52,211,153,0.45); }
+  .flow-node.reject { background: var(--red-bg); border-color: rgba(251,113,133,0.55); }
+  .flow-node.warn { background: var(--amber-bg); border-color: rgba(251,191,36,0.5); }
+  .flow-node.running { background: rgba(56,189,248,0.14); border-color: var(--accent-2); }
+  .flow-node.unreached { opacity: 0.42; border-style: dashed; }
+  .flow-node-top { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12.5px; color: #fff; }
+  .flow-node.ok .flow-node-top { color: var(--green); }
+  .flow-node.reject .flow-node-top { color: var(--red); }
+  .flow-node.warn .flow-node-top { color: var(--amber); }
+  .flow-node-sub { font-size: 11px; color: var(--muted); }
+  .flow-parallel-stack {
+    display: flex; flex-direction: column; gap: 6px; min-width: 150px; flex: 1.3;
+  }
+  .flow-arrow { display: flex; align-items: center; color: var(--border-strong); font-size: 14px; font-weight: 700; }
+  .round-connector { text-align: center; font-size: 12px; color: var(--muted); padding: 2px 0; }
+  .reject-box {
+    background: rgba(251,113,133,0.09); border: 1px solid rgba(251,113,133,0.35);
+    border-radius: 10px; padding: 11px 14px; font-size: 13px; color: #fecdd3; white-space: pre-wrap;
+  }
+  .esc-box {
+    background: rgba(99,102,241,0.1); border: 1px solid rgba(99,102,241,0.45);
+    border-radius: 12px; padding: 14px 16px; font-size: 13px; color: var(--text-soft); white-space: pre-wrap;
+  }
+
+  /* Visual Shared Memory Cards */
+  .mem-cards { display: flex; flex-direction: column; gap: 16px; }
+  .mem-group-title { font-size: 13.5px; font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; color: #fff; }
+  .mem-item {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 14px; margin-bottom: 8px; font-size: 13.5px; color: var(--text-soft);
+  }
+  .mem-item.star { border-left: 3px solid var(--accent); background: rgba(99,102,241,0.08); color: #eef2f8; }
+  .mem-item.lesson { border-left: 3px solid var(--amber); background: rgba(251,191,36,0.07); }
+  .mem-item.handoff { border-left: 3px solid var(--green); background: rgba(52,211,153,0.06); }
+
+  .progress-wrap { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .code-pill {
+    font-family: ui-monospace, Menlo, monospace; font-size: 11.5px;
+    background: var(--bg); border: 1px solid var(--border);
+    padding: 2px 7px; border-radius: 6px; color: var(--text-soft);
+  }
+  pre.console {
+    background: #080b12; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; margin: 0; overflow: auto; max-height: 540px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; line-height: 1.55; color: #cbd5e1; white-space: pre-wrap; word-break: break-word;
+  }
+  .bar-row { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+  .bar-track { flex: 1; height: 10px; background: var(--bg); border-radius: 99px; overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-soft); cursor: pointer; }
+  .toast {
+    position: fixed; right: 24px; bottom: 24px; z-index: 90;
+    background: var(--bg-card); border: 1px solid var(--accent-2); color: #fff;
+    padding: 11px 18px; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+    display: none; max-width: 420px; font-weight: 500;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand-group">
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <span>AI Team Studio</span>
+    </div>
+    <button class="project-pill" onclick="openProjectModal()">
+      <span>📁</span>
+      <span id="currentProjName">Loading...</span>
+      <span style="color:var(--muted);">▾</span>
+    </button>
+    <span id="branchBadge" class="badge">git: -</span>
+    <span id="dirtyBadge" class="badge">-</span>
+  </div>
+  <div class="header-right">
+    <span id="jobBadge" class="badge">-</span>
+    <button id="stopBtn" class="danger" style="display:none;" onclick="stopJob()" data-i18n="stop_job">中止运行</button>
+    <div class="lang-switch">
+      <button id="lang-zh" onclick="setLang('zh')">中文</button>
+      <button id="lang-en" onclick="setLang('en')">EN</button>
+    </div>
+  </div>
+</header>
+
+<nav class="stepper">
+  <button class="step-btn active" data-tab="blueprint" onclick="openTab('blueprint')">
+    <span class="step-num">1</span><span data-i18n="tab_blueprint">项目蓝图 (L1)</span>
+  </button>
+  <span class="step-arrow">→</span>
+  <button class="step-btn" data-tab="tasks" onclick="openTab('tasks')">
+    <span class="step-num">2</span><span data-i18n="tab_tasks">任务看板 &amp; 快修 (L2/L3/R)</span>
+  </button>
+  <span class="step-arrow">→</span>
+  <button class="step-btn" data-tab="logs" onclick="openTab('logs')">
+    <span class="step-num">3</span><span data-i18n="tab_logs">实时监控台</span>
+  </button>
+  <span class="step-arrow">→</span>
+  <button class="step-btn" data-tab="memory" onclick="openTab('memory')">
+    <span class="step-num">4</span><span data-i18n="tab_memory">共享记忆 &amp; 成本</span>
+  </button>
+</nav>
+
+<main>
+  <!-- STEP 1: Full-Width Visual Blueprint + Integrated Edit & L1 Co-Creation -->
+  <section id="tab-blueprint" class="tab-pane active">
+    <div class="bp-toolbar">
+      <div class="row">
+        <div class="seg">
+          <button id="modeVisualBtn" class="active" onclick="setBlueprintMode('visual')" data-i18n="mode_visual">👁 蓝图视图</button>
+          <button id="modeEditBtn" onclick="setBlueprintMode('edit')" data-i18n="mode_edit">✏️ 直接编辑</button>
+        </div>
+        <button class="primary" onclick="openL1Drawer()" data-i18n="btn_open_l1">✨ 和 L1 聊蓝图 / 启发想法</button>
+      </div>
+      <div class="row">
+        <button id="saveSpecBtn" style="display:none;" class="success" onclick="saveSpec()" data-i18n="btn_save">💾 保存修改</button>
+        <button onclick="openTab('tasks')" data-i18n="btn_go_plan">下一步：让 L2 拆任务 →</button>
+      </div>
+    </div>
+
+    <!-- Empty Onboarding Hero -->
+    <div id="bpEmptyHero" class="bp-hero" style="display:none;">
+      <h1 data-i18n="hero_title">先把你想造的产品聊清楚，再让 AI 团队自动开发</h1>
+      <p data-i18n="hero_desc">输入一句哪怕很模糊的想法，L1 总管会主动追问关键问题、给你产品点子，一起生成清晰可读的项目蓝图。之后交给 L2 拆任务、L3 写代码、R 查代码、L2 验效果。</p>
+      <div class="bp-flow-pills">
+        <span class="badge blue" data-i18n="pill_l1">L1 定蓝图与方向</span>
+        <span class="badge" data-i18n="pill_l2">L2 拆任务</span>
+        <span class="badge" data-i18n="pill_l3">L3 写代码</span>
+        <span class="badge" data-i18n="pill_r">R 审代码</span>
+        <span class="badge green" data-i18n="pill_verify">L2 验效果并提交</span>
+      </div>
+      <div class="row" style="max-width:680px; margin:0 auto;">
+        <input id="heroGoalInput" class="row-grow" type="text" data-i18n-ph="ph_idea" placeholder="说说你想做什么项目..." />
+        <button class="primary" onclick="startFromHero()" data-i18n="btn_start_l1">✨ 开始和 L1 共创蓝图</button>
+      </div>
+    </div>
+
+    <!-- Visual Rendered Blueprint -->
+    <div id="bpVisualView" class="bp-canvas"></div>
+
+    <!-- Full-Width Inline Markdown Editor -->
+    <div id="bpEditView" class="card" style="display:none;">
+      <div class="card-header">
+        <div class="card-title" data-i18n="edit_bp_title">直接编辑项目蓝图 (.ai/SPEC.md)</div>
+        <button class="success" onclick="saveSpec()" data-i18n="btn_save">💾 保存修改</button>
+      </div>
+      <textarea id="specEditor" class="bp-edit-area"></textarea>
+    </div>
+
+    <!-- Floating In-Page AI Refine Bar -->
+    <div id="bpRefineBar" class="bp-refine-bar" style="display:none;">
+      <div class="row">
+        <input id="refineInput" class="row-grow" type="text" data-i18n-ph="ph_refine" placeholder="直接在这里告诉 L1 怎么改蓝图（例如：去掉登录功能，增加导出 PDF）..." />
+        <button id="refineBtn" class="primary" onclick="refineBlueprint()" data-i18n="btn_refine">✨ 让 L1 修订蓝图</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 2: Tasks Kanban & Quick Fix -->
+  <section id="tab-tasks" class="tab-pane">
+    <div class="card" style="margin-bottom:18px;">
+      <div class="card-header">
+        <div class="card-title" data-i18n="plan_exec_title">L2 拆解任务 &amp; 自动闭环执行</div>
+        <div class="muted" data-i18n="plan_exec_sub">L3 编码 → 门禁 → R 代码检查 → L2 内容效果验收 → 自动提交</div>
+      </div>
+      <div class="row" style="margin-bottom:12px;">
+        <input id="planScopeInput" class="row-grow" type="text" data-i18n-ph="ph_scope" placeholder="输入本阶段要落地的功能范围（交给 L2 拆成小任务）..." />
+        <label class="chk"><input id="planAppendChk" type="checkbox" /> <span data-i18n="chk_append">追加任务 (--append)</span></label>
+        <button class="primary" onclick="runPlan()" data-i18n="btn_plan">L2 拆解任务</button>
+      </div>
+      <div class="row" style="padding-top:12px; border-top:1px solid var(--border);">
+        <label class="chk"><input id="execBranchChk" type="checkbox" checked /> <span data-i18n="chk_branch">独立分支隔离 (--branch)</span></label>
+        <label class="chk"><input id="execParallelChk" type="checkbox" checked /> <span data-i18n="chk_parallel_l3">⚡ 双 L3 并行（A写业务 + B写测试）</span></label>
+        <label class="chk"><input id="execDirtyChk" type="checkbox" /> <span data-i18n="chk_dirty">允许未提交改动</span></label>
+        <button class="success" onclick="runExec()" data-i18n="btn_exec_all">▶ 启动全部待办任务</button>
+      </div>
+    </div>
+
+    <div id="taskProgressWrap" class="progress-wrap" style="display:none;">
+      <span id="taskProgressText" class="badge blue">0 / 0</span>
+      <div class="bar-track"><div id="taskProgressFill" class="bar-fill" style="width:0%"></div></div>
+      <span id="taskLiveHint" class="muted"></span>
+    </div>
+    <div id="taskList" class="task-grid" style="margin-bottom:20px;"></div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title" data-i18n="quick_title">⚡ Quick 轻量快修（日常小 Bug / 微调，跳过蓝图与任务表）</div>
+      </div>
+      <div class="row" style="margin-bottom:10px;">
+        <input id="quickGoalInput" class="row-grow" type="text" data-i18n-ph="ph_quick" placeholder="描述要快速修复的问题..." />
+        <input id="quickFilesInput" type="text" data-i18n-ph="ph_qfiles" placeholder="限定文件（可选，逗号分隔）" style="width:230px;" />
+        <input id="quickVerifyInput" type="text" data-i18n-ph="ph_qverify" placeholder="验证命令（可选）" style="width:210px;" />
+      </div>
+      <div class="row">
+        <label class="chk"><input id="quickNoReviewChk" type="checkbox" /> <span data-i18n="chk_q_noreview">跳过 R 代码检查</span></label>
+        <label class="chk"><input id="quickNoCommitChk" type="checkbox" /> <span data-i18n="chk_q_nocommit">暂不提交</span></label>
+        <button class="primary" onclick="runQuick()" data-i18n="btn_quick">⚡ 一键快修</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 3: Visual Live Monitor & Structured Event Timeline -->
+  <section id="tab-logs" class="tab-pane">
+    <div class="card" style="margin-bottom:18px;">
+      <div class="card-header">
+        <div class="card-title">
+          <span id="livePulseDot" class="live-dot" style="display:none;"></span>
+          <span data-i18n="live_pipe_title">实时执行流水线</span>
+        </div>
+        <div class="row">
+          <span id="liveHeartbeatBadge" class="badge">-</span>
+          <span id="jobDetailBadge" class="badge">-</span>
+        </div>
+      </div>
+      <div id="liveTaskBanner" class="live-task-banner" style="display:none;">
+        <div class="live-task-title">
+          <span class="live-dot"></span>
+          <span id="liveTaskBadge" class="badge blue">-</span>
+          <span id="liveTaskTitleText">-</span>
+        </div>
+        <div class="row">
+          <span id="liveTaskMeta" class="muted"></span>
+          <button id="followLiveTaskBtn" onclick="followLiveTask()" data-i18n="btn_follow_task">👁 跟踪此任务流程</button>
+        </div>
+      </div>
+      <div id="liveSummaryLine" class="muted" style="margin-bottom:6px;">-</div>
+      <div id="pipelineSteps" class="pipeline-wrap"></div>
+      <div id="liveLastActivity" class="code-pill" style="display:none; padding:6px 10px; font-size:12px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="row">
+          <div class="card-title" data-i18n="task_log_title">任务演进流程与调试日志</div>
+          <span id="taskDirBadge" class="code-pill" style="display:none;"></span>
+          <div class="seg">
+            <button id="logModeVisualBtn" class="active" onclick="setLogMode('visual')" data-i18n="log_mode_visual">👁 历史演进流程</button>
+            <button id="logModeRawBtn" onclick="setLogMode('raw')" data-i18n="log_mode_raw">📄 原始日志</button>
+          </div>
+        </div>
+        <div class="row">
+          <select id="logFileSelect" onchange="userPinnedLogTask=this.value; fetchLogs(this.value)"></select>
+          <button onclick="fetchLogs()" data-i18n="btn_refresh">刷新</button>
+        </div>
+      </div>
+      <div id="timelineView" class="flow-wrap"></div>
+      <div id="rawLogView" style="display:none;">
+        <div class="grid-2">
+          <div>
+            <div class="muted" style="margin-bottom:6px;" data-i18n="live_job_title">当前后台进程输出</div>
+            <pre id="jobConsole" class="console">-</pre>
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom:6px;" data-i18n="raw_task_log">当前选中任务原始日志</div>
+            <pre id="taskLogConsole" class="console">-</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 4: Visual Shared Memory & Cost Report -->
+  <section id="tab-memory" class="tab-pane">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div class="row">
+            <div class="card-title" data-i18n="memory_title">项目共享记忆</div>
+            <div class="seg">
+              <button id="memModeVisualBtn" class="active" onclick="setMemMode('visual')" data-i18n="mem_mode_visual">👁 卡片视图</button>
+              <button id="memModeEditBtn" onclick="setMemMode('edit')" data-i18n="mode_edit">✏️ 直接编辑</button>
+            </div>
+          </div>
+          <div class="row">
+            <button id="saveMemBtn" style="display:none;" class="success" onclick="saveMemory()" data-i18n="btn_save">💾 保存修改</button>
+            <button onclick="runCompact()" data-i18n="btn_compact">L2 智能压缩</button>
+          </div>
+        </div>
+        <div id="memoryVisualView" class="mem-cards"></div>
+        <textarea id="memoryEditor" class="bp-edit-area" style="display:none; min-height:420px;"></textarea>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title" data-i18n="report_title">运行耗时与 Token 估算账单</div>
+          <button onclick="refreshState()" data-i18n="btn_refresh">刷新</button>
+        </div>
+        <div id="reportSummary" class="row" style="margin-bottom:14px;"></div>
+        <div id="reportBars"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Slide-Over Drawer: L1 Co-Creation Partner -->
+<div id="l1DrawerBackdrop" class="drawer-backdrop" onclick="if(event.target===this) closeL1Drawer()">
+  <div class="drawer">
+    <div class="card-header" style="margin-bottom:0;">
+      <div class="card-title" data-i18n="drawer_l1_title">✨ L1 产品共创助手</div>
+      <div class="row">
+        <button class="ghost" onclick="resetDiscovery()" data-i18n="btn_new_chat">新对话</button>
+        <button class="ghost" onclick="closeL1Drawer()">✕</button>
+      </div>
+    </div>
+    <div class="row">
+      <input id="l1GoalInput" class="row-grow" type="text" data-i18n-ph="ph_idea" placeholder="说说你想做什么项目..." />
+      <button id="l1StartBtn" class="primary" onclick="startL1Discovery()" data-i18n="btn_send_l1">发给 L1</button>
+    </div>
+    <div id="chatFeed" class="chat-feed">
+      <div class="muted" data-i18n="l1_hint">输入初始想法后，L1 会追问关键问题（带可点选项）并主动给你产品建议。</div>
+    </div>
+    <div id="replyBox" style="display:none; flex-direction:column; gap:8px;">
+      <textarea id="l1ReplyInput" rows="2" data-i18n-ph="ph_reply" placeholder="点击上方选项会自动汇总到这里，也可以补充想法..."></textarea>
+      <div class="row">
+        <button id="l1NextBtn" class="primary" onclick="sendL1Reply()" data-i18n="btn_next_round">继续对齐下一轮</button>
+        <button id="l1DraftBtn" class="success" onclick="generateBlueprint()" data-i18n="btn_gen_bp">✨ 生成正式蓝图</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Visual Project Switcher (Click to Select, No Typing Paths!) -->
+<div id="projModalBackdrop" class="modal-backdrop" onclick="if(event.target===this) closeProjectModal()">
+  <div class="modal">
+    <div class="card-header" style="margin-bottom:0;">
+      <div class="card-title" data-i18n="modal_proj_title">📁 选择或切换项目</div>
+      <button class="ghost" onclick="closeProjectModal()">✕</button>
+    </div>
+    <div class="row">
+      <button class="primary" onclick="pickFolder()" data-i18n="btn_pick_folder">📂 打开 Finder 选择项目文件夹</button>
+      <input id="projSearchInput" class="row-grow" type="text" data-i18n-ph="ph_search_proj" placeholder="搜索本机项目名..." oninput="renderScannedProjects()" />
+      <button onclick="initProject()" data-i18n="btn_init_cur">初始化当前项目</button>
+    </div>
+    <div class="muted" data-i18n="modal_proj_hint">自动发现桌面 / Projects / Documents 等目录中的 Git 项目，直接点击卡片即可切换：</div>
+    <div id="projGrid" class="proj-grid"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const I18N = {
+  zh: {
+    stop_job: "中止运行",
+    tab_blueprint: "项目蓝图 (L1)",
+    tab_tasks: "任务看板 & 快修",
+    tab_logs: "实时监控台",
+    tab_memory: "共享记忆 & 成本",
+    mode_visual: "👁 蓝图视图",
+    mode_edit: "✏️ 直接编辑",
+    btn_open_l1: "✨ 和 L1 聊蓝图 / 启发想法",
+    btn_save: "💾 保存修改",
+    btn_go_plan: "下一步：让 L2 拆任务 →",
+    hero_title: "先把你想造的产品聊清楚，再让 AI 团队自动开发",
+    hero_desc: "输入一句哪怕很模糊的想法，L1 总管会主动追问关键问题、给你产品点子，一起生成清晰可读的项目蓝图。之后交给 L2 拆任务、L3 写代码、R 查代码、L2 验效果。",
+    pill_l1: "L1 定蓝图与方向",
+    pill_l2: "L2 拆任务",
+    pill_l3: "L3 写代码",
+    pill_r: "R 审代码",
+    pill_verify: "L2 验效果并提交",
+    ph_idea: "说说你想做什么项目（哪怕只有一句模糊想法）...",
+    btn_start_l1: "✨ 开始和 L1 共创蓝图",
+    edit_bp_title: "直接编辑项目蓝图 (.ai/SPEC.md)",
+    ph_refine: "直接在这里告诉 L1 怎么改蓝图（例如：去掉登录功能，增加导出 PDF）...",
+    btn_refine: "✨ 让 L1 修订蓝图",
+    plan_exec_title: "L2 拆解任务 & 自动闭环执行",
+    plan_exec_sub: "L3 编码 → 门禁 → R 代码检查 → L2 内容效果验收 → 自动提交",
+    ph_scope: "输入本阶段要落地的功能范围（交给 L2 拆成小任务）...",
+    chk_append: "追加任务 (--append)",
+    btn_plan: "L2 拆解任务",
+    chk_branch: "独立分支隔离 (--branch)",
+    chk_parallel_l3: "⚡ 双 L3 并行（A写业务 + B写测试）",
+    chk_continue: "遇熔断继续跑其他任务",
+    chk_noreview: "跳过审查省 Token",
+    chk_dirty: "允许未提交改动",
+    btn_exec_all: "▶ 启动全部待办任务",
+    quick_title: "⚡ Quick 轻量快修（日常小 Bug / 微调，跳过蓝图与任务表）",
+    ph_quick: "描述要快速修复的问题...",
+    ph_qfiles: "限定文件（可选，逗号分隔）",
+    ph_qverify: "验证命令（可选）",
+    chk_q_noreview: "跳过 R 代码检查",
+    chk_q_nocommit: "暂不提交",
+    btn_quick: "⚡ 一键快修",
+    live_pipe_title: "实时执行流水线",
+    log_mode_visual: "👁 可视化时间线",
+    log_mode_raw: "📄 原始日志",
+    raw_task_log: "当前选中任务原始日志",
+    mem_mode_visual: "👁 卡片视图",
+    pipe_code: "① L3 编码",
+    pipe_gates: "② 本地门禁",
+    pipe_r: "③ R 查代码",
+    pipe_l2: "④ L2 验效果",
+    pipe_commit: "⑤ 提交",
+    mem_star: "🌟 产品北极星（用户拍板共识）",
+    mem_lessons: "⚠️ 环境与避坑教训",
+    mem_handoff: "🤝 已完成任务交接",
+    mem_empty: "暂无共享记忆。完成任务或与 L1 对齐蓝图后会自动沉淀在这里。",
+    view_raw_detail: "展开查看详细输出",
+    running_tag: "运行中",
+    reconnecting_tag: "断联重连中",
+    heartbeat_ok: "心跳活跃",
+    heartbeat_idle: "静默",
+    live_idle_hint: "当前无运行中的 AI 任务。可在「任务看板」点击启动，或直接在终端运行 aiteam exec。",
+    btn_follow_task: "👁 跟踪此任务流程",
+    no_events: "暂无执行记录。",
+    live_job_title: "当前后台执行实时输出",
+    task_log_title: "按任务拆分日志 (.ai/logs/*.log)",
+    btn_refresh: "刷新",
+    memory_title: "项目共享记忆 (.ai/memory.md)",
+    btn_compact: "L2 智能压缩",
+    report_title: "运行耗时与 Token 估算账单",
+    drawer_l1_title: "✨ L1 产品共创助手",
+    btn_new_chat: "新对话",
+    btn_send_l1: "发给 L1",
+    l1_hint: "输入初始想法后，L1 会追问关键问题（带可点选项）并主动给你产品建议。",
+    ph_reply: "点击上方选项会自动汇总到这里，也可以补充想法...",
+    btn_next_round: "继续对齐下一轮",
+    btn_gen_bp: "✨ 生成正式蓝图",
+    modal_proj_title: "📁 选择或切换项目",
+    btn_pick_folder: "📂 打开 Finder 选择项目文件夹",
+    ph_search_proj: "搜索本机项目名...",
+    btn_init_cur: "初始化当前项目",
+    modal_proj_hint: "自动发现桌面 / Projects / Documents 等目录中的 Git 项目，直接点击卡片即可切换：",
+    idle: "空闲",
+    clean: "工作区洁净",
+    dirty_prefix: "未提交: ",
+    not_git: "非 Git 仓库",
+    no_tasks: "暂无任务。请先在「项目蓝图」生成蓝图，再在上方让 L2 拆解任务。",
+    run_one: "▶ 单独运行",
+    reset_todo: "重置为 todo",
+    view_log: "看日志",
+    adopt: "采纳",
+    adopted: "已采纳",
+    thinking: "L1 思考中...",
+    drafting: "正在生成蓝图...",
+    refining: "修订中...",
+    switched: "已切换到项目：",
+    saved_spec: "已保存项目蓝图 (.ai/SPEC.md)",
+    saved_mem: "已保存共享记忆 (.ai/memory.md)",
+    l1_understanding: "我目前的理解：",
+    l1_suggestions: "L1 主动给你的点子：",
+    l1_ready: "L1 认为信息已清晰，可直接点击「生成正式蓝图」",
+    you: "你",
+    total_calls: "总调用",
+    total_dur: "总耗时",
+    est_tokens: "估算消耗",
+    recent_tag: "最近",
+    active_tag: "当前",
+  },
+  en: {
+    stop_job: "Stop",
+    tab_blueprint: "Blueprint (L1)",
+    tab_tasks: "Tasks & Quick Fix",
+    tab_logs: "Live Monitor",
+    tab_memory: "Memory & Cost",
+    mode_visual: "👁 Visual View",
+    mode_edit: "✏️ Edit Markdown",
+    btn_open_l1: "✨ Co-Create with L1",
+    btn_save: "💾 Save",
+    btn_go_plan: "Next: Plan with L2 →",
+    hero_title: "Shape your product blueprint first, then let the AI team build it",
+    hero_desc: "Start with even a rough idea. L1 asks key questions, proposes product ideas, and crafts a clear visual blueprint. Then L2 plans, L3 codes, R reviews code, and L2 verifies usability.",
+    pill_l1: "L1 Product Blueprint",
+    pill_l2: "L2 Task Planning",
+    pill_l3: "L3 Coding",
+    pill_r: "R Code Audit",
+    pill_verify: "L2 Outcome Verify",
+    ph_idea: "Describe what you want to build (even a rough 1-liner)...",
+    btn_start_l1: "✨ Start Co-Creating with L1",
+    edit_bp_title: "Edit Project Blueprint (.ai/SPEC.md)",
+    ph_refine: "Tell L1 how to revise this blueprint (e.g., drop auth, add PDF export)...",
+    btn_refine: "✨ Ask L1 to Revise",
+    plan_exec_title: "L2 Task Planning & Automated Loop",
+    plan_exec_sub: "L3 Code → Gates → R Code Audit → L2 Content & UX Review → Commit",
+    ph_scope: "Describe the scope for this phase (L2 will break it into small tasks)...",
+    chk_append: "Append tasks (--append)",
+    btn_plan: "Plan with L2",
+    chk_branch: "Isolate branch (--branch)",
+    chk_parallel_l3: "⚡ Dual L3 Parallel (A: Code + B: Tests)",
+    chk_continue: "Continue on block",
+    chk_noreview: "Skip reviews (save tokens)",
+    chk_dirty: "Allow dirty tree",
+    btn_exec_all: "▶ Run All Pending Tasks",
+    quick_title: "⚡ Quick Fix Mode (Small bugs/tweaks, skips Blueprint & Tasks)",
+    ph_quick: "Describe the bug or quick tweak...",
+    ph_qfiles: "Allowed files (optional, comma-separated)",
+    ph_qverify: "Verify command (optional)",
+    chk_q_noreview: "Skip R audit",
+    chk_q_nocommit: "No commit",
+    btn_quick: "⚡ Run Quick Fix",
+    live_pipe_title: "Live Execution Pipeline",
+    log_mode_visual: "👁 Visual Timeline",
+    log_mode_raw: "📄 Raw Logs",
+    raw_task_log: "Selected Task Raw Log",
+    mem_mode_visual: "👁 Card View",
+    pipe_code: "1. L3 Code",
+    pipe_gates: "2. Local Gates",
+    pipe_r: "3. R Audit",
+    pipe_l2: "4. L2 Verify",
+    pipe_commit: "5. Commit",
+    mem_star: "🌟 Product North Star",
+    mem_lessons: "⚠️ Project Lessons & Pitfalls",
+    mem_handoff: "🤝 Completed Task Handoffs",
+    mem_empty: "No shared memory yet. It populates automatically as L1/L2 complete work.",
+    view_raw_detail: "Expand raw output",
+    running_tag: "Running",
+    reconnecting_tag: "Reconnecting",
+    heartbeat_ok: "Heartbeat OK",
+    heartbeat_idle: "Idle",
+    live_idle_hint: "No active AI task right now. Start one from Tasks or run `aiteam exec` in your terminal.",
+    btn_follow_task: "👁 Follow Task Flow",
+    no_events: "No execution events yet.",
+    live_job_title: "Active Background Job Stream",
+    task_log_title: "Per-Task Live Logs (.ai/logs/*.log)",
+    btn_refresh: "Refresh",
+    memory_title: "Shared Project Memory (.ai/memory.md)",
+    btn_compact: "Compact with L2",
+    report_title: "Duration & Token Usage Report",
+    drawer_l1_title: "✨ L1 Product Co-Creator",
+    btn_new_chat: "New Chat",
+    btn_send_l1: "Ask L1",
+    l1_hint: "Enter your idea and L1 will ask focused multiple-choice questions and propose product ideas.",
+    ph_reply: "Selected options appear here automatically, or add your own notes...",
+    btn_next_round: "Continue Alignment",
+    btn_gen_bp: "✨ Generate Blueprint",
+    modal_proj_title: "📁 Select or Switch Project",
+    btn_pick_folder: "📂 Choose Folder in Finder",
+    ph_search_proj: "Filter local projects...",
+    btn_init_cur: "Init Current Project",
+    modal_proj_hint: "Auto-discovered Git projects in Desktop / Projects / Documents. Click any card to switch:",
+    idle: "Idle",
+    clean: "Clean tree",
+    dirty_prefix: "Modified: ",
+    not_git: "Not a Git repo",
+    no_tasks: "No tasks yet. Create a Blueprint in Step 1, then run Plan with L2 above.",
+    run_one: "▶ Run Task",
+    reset_todo: "Reset to todo",
+    view_log: "View Log",
+    adopt: "Adopt",
+    adopted: "Adopted",
+    thinking: "L1 thinking...",
+    drafting: "Generating blueprint...",
+    refining: "Revising...",
+    switched: "Switched to: ",
+    saved_spec: "Saved blueprint (.ai/SPEC.md)",
+    saved_mem: "Saved shared memory (.ai/memory.md)",
+    l1_understanding: "Current Understanding: ",
+    l1_suggestions: "L1 Proactive Ideas:",
+    l1_ready: "L1 has enough context — click Generate Blueprint whenever ready",
+    you: "You",
+    total_calls: "Calls",
+    total_dur: "Duration",
+    est_tokens: "Est. Tokens",
+    recent_tag: "Recent",
+    active_tag: "Active",
+  }
+};
+
+let lang = localStorage.getItem("aiteam_lang") || "zh";
+let currentDir = "";
+let stateCache = null;
+let scannedProjects = [];
+let blueprintMode = "visual";
+let logMode = "visual";
+let memMode = "visual";
+let lastTimelineHash = "";
+let userPinnedLogTask = "";
+let currentLiveTaskId = "";
+let l1Goal = "";
+let l1History = [];
+let l1NorthStar = [];
+let selectedOpts = {};
+let adoptedSuggestions = new Set();
+
+function t(key) { return (I18N[lang] && I18N[lang][key]) || key; }
+
+function setLang(l) {
+  lang = l;
+  localStorage.setItem("aiteam_lang", l);
+  document.documentElement.lang = l === "en" ? "en" : "zh-CN";
+  document.getElementById("lang-zh").classList.toggle("active", l === "zh");
+  document.getElementById("lang-en").classList.toggle("active", l === "en");
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  lastTimelineHash = "";
+  if (stateCache) renderState(stateCache);
+  if (scannedProjects.length) renderScannedProjects();
+}
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { el.style.display = "none"; }, 3200);
+}
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+}
+
+/* Lightweight Offline Markdown -> Visual Blueprint Cards */
+function renderInlineMd(line) {
+  let out = esc(line);
+  out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");
+  return out;
+}
+
+function renderBlueprintVisual(md) {
+  const box = document.getElementById("bpVisualView");
+  const hasSpec = (md || "").trim().length > 0;
+  document.getElementById("bpEmptyHero").style.display = hasSpec ? "none" : "block";
+  document.getElementById("bpRefineBar").style.display = hasSpec ? "block" : "none";
+  if (!hasSpec) { box.innerHTML = ""; return; }
+
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  const sections = [];
+  let cur = { title: "", lines: [] };
+  let inCode = false;
+
+  for (const ln of lines) {
+    if (ln.trim().startsWith("```")) inCode = !inCode;
+    if (!inCode && /^##\s+/.test(ln)) {
+      if (cur.title || cur.lines.some(x => x.trim())) sections.push(cur);
+      cur = { title: ln.replace(/^##\s+/, "").trim(), lines: [] };
+    } else {
+      cur.lines.push(ln);
+    }
+  }
+  if (cur.title || cur.lines.some(x => x.trim())) sections.push(cur);
+
+  box.innerHTML = sections.map(sec => {
+    let html = sec.title ? `<h2>${renderInlineMd(sec.title)}</h2>` : "";
+    let inFence = false, fenceBuf = [], inUl = false;
+    const flushUl = () => { if (inUl) { html += "</ul>"; inUl = false; } };
+
+    for (const raw of sec.lines) {
+      if (raw.trim().startsWith("```")) {
+        flushUl();
+        if (!inFence) { inFence = true; fenceBuf = []; }
+        else { inFence = false; html += `<pre><code>${esc(fenceBuf.join("\n"))}</code></pre>`; }
+        continue;
+      }
+      if (inFence) { fenceBuf.push(raw); continue; }
+      const trimmed = raw.trim();
+      if (!trimmed) { flushUl(); continue; }
+      if (/^#\s+/.test(trimmed)) { flushUl(); html += `<h1>${renderInlineMd(trimmed.replace(/^#\s+/, ""))}</h1>`; continue; }
+      if (/^###\s+/.test(trimmed)) { flushUl(); html += `<h3>${renderInlineMd(trimmed.replace(/^###\s+/, ""))}</h3>`; continue; }
+      if (/^[-*]\s+/.test(trimmed)) {
+        if (!inUl) { html += "<ul>"; inUl = true; }
+        html += `<li>${renderInlineMd(trimmed.replace(/^[-*]\s+/, ""))}</li>`;
+        continue;
+      }
+      if (/^\d+\.\s+/.test(trimmed)) {
+        if (!inUl) { html += "<ul>"; inUl = true; }
+        html += `<li>${renderInlineMd(trimmed)}</li>`;
+        continue;
+      }
+      flushUl();
+      html += `<p>${renderInlineMd(trimmed)}</p>`;
+    }
+    flushUl();
+    if (inFence && fenceBuf.length) html += `<pre><code>${esc(fenceBuf.join("\n"))}</code></pre>`;
+    return `<article class="bp-section">${html}</article>`;
+  }).join("");
+}
+
+function setBlueprintMode(mode) {
+  blueprintMode = mode;
+  document.getElementById("modeVisualBtn").classList.toggle("active", mode === "visual");
+  document.getElementById("modeEditBtn").classList.toggle("active", mode === "edit");
+  const hasSpec = stateCache && (stateCache.spec || "").trim().length > 0;
+  document.getElementById("bpVisualView").style.display = mode === "visual" ? "flex" : "none";
+  document.getElementById("bpEditView").style.display = mode === "edit" ? "block" : "none";
+  document.getElementById("saveSpecBtn").style.display = mode === "edit" ? "inline-block" : "none";
+  if (mode === "edit") document.getElementById("bpEmptyHero").style.display = "none";
+  else document.getElementById("bpEmptyHero").style.display = hasSpec ? "none" : "block";
+}
+
+function openTab(name) {
+  document.querySelectorAll("nav.stepper button.step-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === "tab-" + name));
+  if (name === "logs") fetchLogs();
+}
+
+async function apiGet(path) {
+  const res = await fetch(path);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+
+async function apiPost(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dir: currentDir, ...body }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || data.message || "Request failed");
+  return data;
+}
+
+function renderState(s) {
+  stateCache = s;
+  currentDir = s.dir;
+  document.getElementById("currentProjName").textContent = s.name || s.dir;
+
+  const br = document.getElementById("branchBadge");
+  br.textContent = s.is_git ? `git: ${s.branch || "HEAD"}` : t("not_git");
+  br.className = "badge " + (s.is_git ? "blue" : "red");
+
+  const dt = document.getElementById("dirtyBadge");
+  dt.textContent = s.dirty_count > 0 ? `${t("dirty_prefix")}${s.dirty_count}` : t("clean");
+  dt.className = "badge " + (s.dirty_count > 0 ? "amber" : "green");
+
+  const job = s.job || {};
+  const live = s.live || {};
+  const jb = document.getElementById("jobBadge");
+  const jdb = document.getElementById("jobDetailBadge");
+  const uiRunning = job.status === "running";
+  const liveRunning = live.status === "running" || live.status === "reconnecting";
+  const running = uiRunning || liveRunning;
+  let jobLabel = t("idle");
+  if (liveRunning) {
+    jobLabel = `${live.role || live.stage || "AI"} (${live.task_id || "-"}) · ${live.elapsed_s || 0}s`;
+  } else if (uiRunning) {
+    jobLabel = `${job.action} (${job.elapsed_s}s)`;
+  } else if (job.status && job.status !== "idle") {
+    jobLabel = `${job.action}: ${job.status}`;
+  }
+  jb.textContent = jobLabel;
+  jb.className = "badge " + (running ? "amber" : job.status === "done" ? "green" : job.status === "failed" ? "red" : "");
+  jdb.textContent = jobLabel;
+  jdb.className = jb.className;
+  document.getElementById("stopBtn").style.display = uiRunning ? "inline-block" : "none";
+  if (job.output) {
+    const jc = document.getElementById("jobConsole");
+    jc.textContent = job.output;
+    jc.scrollTop = jc.scrollHeight;
+  }
+
+  const se = document.getElementById("specEditor");
+  if (document.activeElement !== se) se.value = s.spec || "";
+  if (blueprintMode === "visual") renderBlueprintVisual(s.spec || "");
+
+  const me = document.getElementById("memoryEditor");
+  if (document.activeElement !== me) me.value = s.memory || "";
+  if (memMode === "visual") renderMemoryVisual(s.memory || "");
+
+  const effectiveLive = deriveEffectiveLive(s.live || {}, s.job || {});
+  const nextLiveTid = (effectiveLive && (effectiveLive.status === "running" || effectiveLive.status === "reconnecting") && effectiveLive.task_id && effectiveLive.task_id !== "-") ? effectiveLive.task_id : "";
+  const liveTaskChanged = nextLiveTid && nextLiveTid !== currentLiveTaskId;
+  if (liveTaskChanged) {
+    userPinnedLogTask = "";
+    lastTimelineHash = "";
+  }
+  currentLiveTaskId = nextLiveTid;
+
+  renderLogSelector(s.logs_list || []);
+  renderLivePipeline(effectiveLive, s.config || {});
+  renderTasks(s.tasks || [], effectiveLive);
+  renderReport(s.report || {});
+}
+
+function deriveEffectiveLive(live, job) {
+  if (live && (live.status === "running" || live.status === "reconnecting")) return live;
+  if (job && job.status === "running") {
+    const out = job.output || "";
+    const taskMatch = [...out.matchAll(/开始推进 \[([^\]]+)\]\s*([^\n]*)/g)].pop();
+    const roleMatch = [...out.matchAll(/\[(L3-code|L3A-biz|L3B-test|R-review|R-judge|L2-review|L1-sub-review|L1-review|L2-fix|L2-plan|L1-spec)\s*\|\s*([^\]]+)\]/g)].pop();
+    let stage = "l3_code";
+    if (roleMatch) {
+      if (roleMatch[1] === "R-review" || roleMatch[1] === "R-judge") stage = "r_review";
+      else if (roleMatch[1] === "L2-review" || roleMatch[1] === "L1-sub-review" || roleMatch[1] === "L1-review") stage = "l2_review";
+      else if (roleMatch[1].startsWith("L3")) stage = "l3_code";
+    }
+    if (out.slice(-400).includes("[门禁")) stage = "gates";
+    const lastLine = out.split("\n").map(x => x.trim()).filter(Boolean).pop() || "";
+    return {
+      status: "running",
+      task_id: taskMatch ? taskMatch[1] : "-",
+      task_title: taskMatch ? taskMatch[2] : "",
+      role: roleMatch ? roleMatch[1] : (job.action || "exec"),
+      binary: roleMatch ? roleMatch[2] : "cli",
+      stage,
+      detail: job.action || "running",
+      elapsed_s: job.elapsed_s || 0,
+      idle_s: 0,
+      last_line: lastLine.slice(0, 160),
+    };
+  }
+  return live || { status: "idle" };
+}
+
+function setLogMode(mode) {
+  logMode = mode;
+  document.getElementById("logModeVisualBtn").classList.toggle("active", mode === "visual");
+  document.getElementById("logModeRawBtn").classList.toggle("active", mode === "raw");
+  document.getElementById("timelineView").style.display = mode === "visual" ? "flex" : "none";
+  document.getElementById("rawLogView").style.display = mode === "raw" ? "block" : "none";
+}
+
+function setMemMode(mode) {
+  memMode = mode;
+  document.getElementById("memModeVisualBtn").classList.toggle("active", mode === "visual");
+  document.getElementById("memModeEditBtn").classList.toggle("active", mode === "edit");
+  document.getElementById("memoryVisualView").style.display = mode === "visual" ? "flex" : "none";
+  document.getElementById("memoryEditor").style.display = mode === "edit" ? "block" : "none";
+  document.getElementById("saveMemBtn").style.display = mode === "edit" ? "inline-block" : "none";
+  if (mode === "visual" && stateCache) renderMemoryVisual(stateCache.memory || "");
+}
+
+function renderLivePipeline(live, cfg) {
+  const isRunning = live && (live.status === "running" || live.status === "reconnecting");
+  document.getElementById("livePulseDot").style.display = isRunning ? "inline-block" : "none";
+  const hb = document.getElementById("liveHeartbeatBadge");
+  const idleLimit = (cfg && cfg.cli_idle_timeout_s) || 90;
+  const banner = document.getElementById("liveTaskBanner");
+
+  if (!isRunning) {
+    currentLiveTaskId = "";
+    banner.style.display = "none";
+    hb.textContent = t("idle");
+    hb.className = "badge";
+    document.getElementById("liveSummaryLine").style.display = "block";
+    document.getElementById("liveSummaryLine").textContent = t("live_idle_hint");
+    document.getElementById("liveLastActivity").style.display = "none";
+  } else {
+    const idleS = Math.round(live.idle_s || 0);
+    const reconnecting = live.status === "reconnecting";
+    hb.textContent = reconnecting
+      ? `🔄 ${t("reconnecting_tag")}`
+      : (idleS >= idleLimit * 0.5 ? `🟡 ${t("heartbeat_idle")} ${idleS}s / ${idleLimit}s` : `🟢 ${t("heartbeat_ok")} · ${idleS}s`);
+    hb.className = "badge " + (reconnecting || idleS >= idleLimit * 0.5 ? "amber" : "green");
+
+    const tid = live.task_id && live.task_id !== "-" ? live.task_id : "";
+    currentLiveTaskId = tid;
+    const matchedTask = (stateCache && stateCache.tasks || []).find(x => x.id === tid);
+    const titleText = live.task_title || (matchedTask && matchedTask.title) || live.detail || "";
+    const roundPart = live.round ? (lang === "en" ? `Round ${live.round}/${live.max_retries || 6}` : `第 ${live.round}/${live.max_retries || 6} 轮`) : "";
+
+    banner.style.display = "flex";
+    document.getElementById("liveTaskBadge").textContent = tid || (live.role || "AI");
+    document.getElementById("liveTaskTitleText").textContent = titleText || (lang === "en" ? "Running..." : "正在执行中...");
+    document.getElementById("liveTaskMeta").textContent = [roundPart, `${live.role || "-"} | ${live.binary || "-"}`, `${live.elapsed_s || 0}s`].filter(Boolean).join(" · ");
+    document.getElementById("followLiveTaskBtn").style.display = tid ? "inline-block" : "none";
+    document.getElementById("liveSummaryLine").style.display = "none";
+
+    // 自动跟随当前正在运行的任务（不再停留在上一个旧任务）
+    if (tid && !userPinnedLogTask) {
+      const sel = document.getElementById("logFileSelect");
+      if (sel && sel.value !== tid) {
+        sel.value = tid;
+      }
+      if (document.getElementById("tab-logs").classList.contains("active")) {
+        fetchLogs(tid);
+      }
+    }
+
+    const lastEl = document.getElementById("liveLastActivity");
+    if (live.last_line) {
+      lastEl.textContent = "▸ " + live.last_line;
+      lastEl.style.display = "block";
+    } else {
+      lastEl.style.display = "none";
+    }
+  }
+
+  const stages = [
+    { key: "l3_code", label: t("pipe_code") },
+    { key: "gates", label: t("pipe_gates") },
+    { key: "r_review", label: t("pipe_r") },
+    { key: "l2_review", label: t("pipe_l2") },
+    { key: "commit", label: t("pipe_commit") },
+  ];
+  const curIdx = isRunning ? stages.findIndex(st => st.key === live.stage) : -1;
+  const pWorkers = (isRunning && Array.isArray(live.parallel_workers)) ? live.parallel_workers : [];
+  document.getElementById("pipelineSteps").innerHTML = stages.map((st, idx) => {
+    const cls = curIdx === idx ? "active" : (curIdx > idx ? "done" : "");
+    const icon = curIdx === idx ? `<span class="live-dot"></span>` : (curIdx > idx ? "✓" : "");
+    if (st.key === "l3_code" && pWorkers.length >= 2) {
+      const wBadges = pWorkers.map(w => {
+        const wIcon = w.status === "ok" ? "✓" : w.status === "warn" ? "⚠" : w.status === "error" ? "✗" : "⏳";
+        return `<span class="badge ${w.status === "ok" ? "green" : w.status === "running" ? "blue" : "amber"}" style="font-size:11px;">${wIcon} ${esc(w.label || w.role)}</span>`;
+      }).join("");
+      return `<div class="pipe-node ${cls}" style="flex-direction:column; align-items:flex-start; gap:5px;">
+        <div class="row" style="gap:6px;">${icon}<span>⚡ ${lang === "en" ? "Dual L3 Parallel" : "双 L3 并行"}</span></div>
+        <div class="row" style="gap:4px;">${wBadges}</div>
+      </div>`;
+    }
+    return `<div class="pipe-node ${cls}">${icon}<span>${esc(st.label)}</span></div>`;
+  }).join("");
+}
+
+function renderFlowEvolution(flow, fallbackEvents) {
+  const box = document.getElementById("timelineView");
+  const rounds = (flow && flow.rounds) || [];
+  const hash = JSON.stringify({ r: rounds.map(x => [x.round, x.outcome, (x.steps || []).map(s => [s.stage, s.status, s.duration_s])]), e: !!(flow && flow.escalation), f: (fallbackEvents || []).length });
+  if (hash === lastTimelineHash) return;
+  lastTimelineHash = hash;
+
+  if (!rounds.length) {
+    if (fallbackEvents && fallbackEvents.length) {
+      const icons = { ok: "✓", warn: "⚠", error: "✗", running: "⏳", info: "•" };
+      const badgeCls = { ok: "green", warn: "amber", error: "red", running: "blue", info: "" };
+      box.innerHTML = fallbackEvents.slice().reverse().map(ev => `
+        <div class="tl-item ${esc(ev.status)}">
+          <div class="row" style="justify-content:space-between;">
+            <div class="row" style="gap:8px;">
+              <span class="badge ${badgeCls[ev.status] || ""}">${icons[ev.status] || "•"} ${esc(ev.kind)}</span>
+              <strong style="font-size:13.5px;">${esc(ev.summary)}</strong>
+            </div>
+            <span class="muted">${esc(ev.ts)}</span>
+          </div>
+          ${ev.details ? `<details><summary>${esc(t("view_raw_detail"))}</summary><pre>${esc(ev.details)}</pre></details>` : ""}
+        </div>`).join("");
+      return;
+    }
+    box.innerHTML = `<div class="muted">${esc(t("no_events"))}</div>`;
+    return;
+  }
+
+  const canonicalStages = [
+    { key: "l3_code", label: t("pipe_code") },
+    { key: "boundary", label: lang === "en" ? "2. Boundary" : "② 边界检查" },
+    { key: "verify", label: lang === "en" ? "3. Tests" : "③ 单元测试" },
+    { key: "r_review", label: t("pipe_r") },
+    { key: "l2_review", label: t("pipe_l2") },
+    { key: "commit", label: t("pipe_commit") },
+  ];
+
+  const htmlParts = [];
+  rounds.forEach((rd, rIdx) => {
+    const stepMap = {};
+    (rd.steps || []).forEach(s => { stepMap[s.stage] = s; });
+    const hasParallel = Boolean(stepMap["l3a_biz"] || stepMap["l3b_test"]);
+    const tailStages = stepMap["lint"]
+      ? [canonicalStages[1], { key: "lint", label: lang === "en" ? "Lint" : "静态检查" }, ...canonicalStages.slice(2)]
+      : canonicalStages.slice(1);
+    const stageList = hasParallel
+      ? [{ key: "__parallel_l3__", label: "Dual L3" }, { key: "merge", label: lang === "en" ? "Merge" : "合并" }, ...tailStages]
+      : [canonicalStages[0], ...tailStages];
+
+    const outcome = rd.outcome || "running";
+    const outcomeBadge = outcome === "passed"
+      ? `<span class="badge green">✓ ${lang === "en" ? "Passed & Committed" : "通过并提交"}</span>`
+      : outcome === "rejected"
+        ? `<span class="badge red">✗ ${lang === "en" ? "Rejected by " : "被打回："}${esc(rd.reject_by || "")}</span>`
+        : `<span class="badge blue">⏳ ${lang === "en" ? "In Progress" : "进行中"}</span>`;
+
+    const renderSingleNode = (rec, fallbackLabel) => {
+      const cls = rec ? rec.status : "unreached";
+      const icon = !rec ? "○" : rec.status === "ok" ? "✓" : rec.status === "reject" ? "✗" : rec.status === "warn" ? "⚠" : "⏳";
+      const sub = !rec
+        ? (lang === "en" ? "Not reached" : "未到达")
+        : [rec.model || "", rec.duration_s ? `${rec.duration_s}s` : ""].filter(Boolean).join(" · ") || (rec.status === "ok" ? "OK" : rec.status);
+      return `<div class="flow-node ${esc(cls)}" title="${esc(rec ? rec.summary : "")}">
+        <div class="flow-node-top"><span>${icon}</span><span>${esc(rec ? rec.label : fallbackLabel)}</span></div>
+        <div class="flow-node-sub">${esc(sub)}</div>
+      </div>`;
+    };
+
+    const nodesHtml = stageList.map((st, sIdx) => {
+      const arrow = sIdx < stageList.length - 1 ? `<div class="flow-arrow">→</div>` : "";
+      if (st.key === "__parallel_l3__") {
+        return `<div class="flow-parallel-stack">
+          ${renderSingleNode(stepMap["l3a_biz"], "L3A 业务编码")}
+          ${renderSingleNode(stepMap["l3b_test"], "L3B 测试编写")}
+        </div>${arrow}`;
+      }
+      return `${renderSingleNode(stepMap[st.key], st.label)}${arrow}`;
+    }).join("");
+
+    const rejectHtml = rd.reject_reason
+      ? `<div class="reject-box"><strong>⚠ ${lang === "en" ? "Rejection / Failure Reason" : "打回 / 失败原因"}（${esc(rd.reject_by || "")}）：</strong>\n${esc(rd.reject_reason)}</div>`
+      : "";
+
+    const stepDetails = (rd.steps || []).map(s => `[${s.ts || ""}] ${s.label} (${s.status}${s.duration_s ? ", " + s.duration_s + "s" : ""}): ${s.summary}\n${s.detail ? s.detail.slice(0, 600) + "\n" : ""}`).join("\n");
+
+    htmlParts.push(`
+      <div class="round-card ${esc(outcome)}">
+        <div class="row" style="justify-content:space-between;">
+          <div class="row" style="gap:8px;">
+            <strong>${lang === "en" ? `Round ${rd.round}` : `第 ${rd.round} 轮`}</strong>
+            ${outcomeBadge}
+          </div>
+          <span class="muted">${esc(rd.started_at || "")}</span>
+        </div>
+        <div class="round-track">${nodesHtml}</div>
+        ${rejectHtml}
+        <details><summary>${esc(t("view_raw_detail"))}</summary><pre>${esc(stepDetails)}</pre></details>
+      </div>
+    `);
+    if (rIdx < rounds.length - 1) {
+      htmlParts.push(`<div class="round-connector">↓ ${lang === "en" ? `Retry with feedback → Round ${rounds[rIdx + 1].round}` : `带着打回意见进入第 ${rounds[rIdx + 1].round} 轮`}</div>`);
+    }
+  });
+
+  if (flow && flow.escalation) {
+    htmlParts.push(`
+      <div class="esc-box">
+        <strong>🚨 ${lang === "en" ? "L1 Escalation Diagnosis" : "L1 熔断根因诊断与建议"} (${esc(flow.escalation.ts || "")})</strong>\n${esc(flow.escalation.advice || "")}
+      </div>`);
+  }
+
+  box.innerHTML = htmlParts.join("");
+}
+
+function renderMemoryVisual(md) {
+  const box = document.getElementById("memoryVisualView");
+  if (!md || !md.trim()) {
+    box.innerHTML = `<div class="muted">${esc(t("mem_empty"))}</div>`;
+    return;
+  }
+  const groups = { star: [], lesson: [], handoff: [] };
+  let cur = "lesson";
+  for (const raw of md.split("\n")) {
+    const ln = raw.trim();
+    if (!ln || ln.startsWith("# ")) continue;
+    if (ln.startsWith("## ")) {
+      if (ln.includes("North Star") || ln.includes("共识")) cur = "star";
+      else if (ln.includes("Handoff") || ln.includes("交接")) cur = "handoff";
+      else cur = "lesson";
+      continue;
+    }
+    const clean = ln.replace(/^[-*]\s+/, "").trim();
+    if (!clean || clean === "（暂无）") continue;
+    groups[cur].push(clean);
+  }
+  if (!groups.star.length && !groups.lesson.length && !groups.handoff.length) {
+    box.innerHTML = `<div class="muted">${esc(t("mem_empty"))}</div>`;
+    return;
+  }
+  let html = "";
+  if (groups.star.length) {
+    html += `<div><div class="mem-group-title">${esc(t("mem_star"))}</div>` +
+      groups.star.map(x => `<div class="mem-item star">${renderInlineMd(x)}</div>`).join("") + `</div>`;
+  }
+  if (groups.lesson.length) {
+    html += `<div><div class="mem-group-title">${esc(t("mem_lessons"))}</div>` +
+      groups.lesson.map(x => `<div class="mem-item lesson">${renderInlineMd(x)}</div>`).join("") + `</div>`;
+  }
+  if (groups.handoff.length) {
+    html += `<div><div class="mem-group-title">${esc(t("mem_handoff"))}</div>` +
+      groups.handoff.map(x => `<div class="mem-item handoff">${renderInlineMd(x)}</div>`).join("") + `</div>`;
+  }
+  box.innerHTML = html;
+}
+
+function renderTasks(tasks, live) {
+  const box = document.getElementById("taskList");
+  const progWrap = document.getElementById("taskProgressWrap");
+  if (!tasks.length) {
+    progWrap.style.display = "none";
+    box.innerHTML = `<div class="card"><div class="muted">${esc(t("no_tasks"))}</div></div>`;
+    return;
+  }
+  const doneCount = tasks.filter(x => x.status === "done").length;
+  const pct = Math.round((doneCount / tasks.length) * 100);
+  progWrap.style.display = "flex";
+  document.getElementById("taskProgressText").textContent = `${doneCount} / ${tasks.length} (${pct}%)`;
+  document.getElementById("taskProgressFill").style.width = `${pct}%`;
+
+  const liveActive = live && (live.status === "running" || live.status === "reconnecting");
+  document.getElementById("taskLiveHint").textContent = liveActive && live.task_id && live.task_id !== "-"
+    ? `⚡ [${live.task_id}] ${live.role || ""} · ${live.detail || ""}` : "";
+
+  box.innerHTML = tasks.map((tk, idx) => {
+    const isThisRunning = liveActive && live.task_id === tk.id;
+    const st = isThisRunning ? "running" : (tk.status || "todo");
+    const cls = st === "done" ? "green" : st === "blocked" ? "red" : st === "running" ? "blue" : "";
+    const statusLabel = isThisRunning
+      ? `${live.status === "reconnecting" ? t("reconnecting_tag") : t("running_tag")} · ${live.role || ""} (${live.elapsed_s || 0}s)`
+      : `${st} · #${tk.retries || 0}`;
+    const files = (tk.files || []).map(f => `<span class="code-pill">${esc(f)}</span>`).join(" ");
+    const deps = (tk.depends_on || []).join(", ") || "-";
+    const pWorkersHtml = (isThisRunning && Array.isArray(live.parallel_workers) && live.parallel_workers.length)
+      ? `<div class="row" style="gap:6px;">` + live.parallel_workers.map(w => `<span class="badge ${w.status === "ok" ? "green" : "blue"}">⚡ ${esc(w.label || w.role)}: ${esc(w.status)}</span>`).join("") + `</div>`
+      : "";
+    const specDetailHtml = (tk.spec_excerpt || (tk.implementation_steps && tk.implementation_steps.length))
+      ? `<details class="flow-details" style="margin-top:4px;"><summary>${lang === "zh" ? "查看详细开发说明与步骤" : "View detailed dev spec & steps"}</summary><div style="margin-top:6px;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.6;">${tk.spec_excerpt ? esc(tk.spec_excerpt) : ""}${tk.implementation_steps && tk.implementation_steps.length ? "\n\n" + tk.implementation_steps.map(s => esc(s)).join("\n") : ""}</div></details>`
+      : "";
+    return `
+      <div class="task-card ${st}">
+        <div class="card-header" style="margin-bottom:4px;">
+          <strong>${isThisRunning ? '<span class="live-dot" style="margin-right:6px;"></span>' : ""}[${esc(tk.id)}] ${esc(tk.title)}</strong>
+          <span class="badge ${cls}">${esc(statusLabel)}</span>
+        </div>
+        ${pWorkersHtml}
+        <div class="muted">${esc(tk.criteria)}</div>
+        ${specDetailHtml}
+        <div class="row">${files}</div>
+        <div class="muted">deps: ${esc(deps)} | verify: <span class="code-pill">${esc(tk.verify_cmd || "-")}</span></div>
+        <div class="row" style="margin-top:4px;">
+          <button onclick="runExec('${esc(tk.id)}')">${esc(t("run_one"))}</button>
+          ${(tk.status && tk.status !== "todo") || (tk.retries || 0) > 0 ? `<button onclick="resetTask(${idx})">${esc(t("reset_todo"))}</button>` : ""}
+          <button onclick="openTaskLog('${esc(tk.id)}')">${esc(t("view_log"))}</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function renderReport(rep) {
+  document.getElementById("reportSummary").innerHTML = `
+    <span class="badge blue">${esc(t("total_calls"))}: ${rep.total_calls || 0}</span>
+    <span class="badge amber">${esc(t("total_dur"))}: ${rep.total_duration_s || 0}s</span>
+    <span class="badge green">${esc(t("est_tokens"))}: ~${(rep.est_tokens || 0).toLocaleString()}</span>
+  `;
+  const entries = Object.entries(rep.roles || {});
+  const maxDur = Math.max(1, ...entries.map(([, v]) => v.duration_s || 0));
+  document.getElementById("reportBars").innerHTML = entries.length ? entries.map(([r, v]) => {
+    const pct = Math.max(4, Math.round((v.duration_s / maxDur) * 100));
+    return `
+      <div class="bar-row">
+        <div style="width:110px;font-size:12.5px;font-weight:600;">${esc(r)}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+        <div class="muted" style="width:140px;text-align:right;">${v.calls}x · ${v.duration_s}s</div>
+      </div>`;
+  }).join("") : `<div class="muted">-</div>`;
+}
+
+function renderLogSelector(list) {
+  const sel = document.getElementById("logFileSelect");
+  const prev = sel.value;
+  sel.innerHTML = list.map(f => {
+    const tag = (currentLiveTaskId && f.name === currentLiveTaskId) ? ` ⚡${t("running_tag")}` : "";
+    return `<option value="${esc(f.name)}">${esc(f.name)}${esc(tag)} (${Math.round(f.size/1024*10)/10} KB)</option>`;
+  }).join("");
+  if (currentLiveTaskId && !userPinnedLogTask && list.some(f => f.name === currentLiveTaskId)) {
+    sel.value = currentLiveTaskId;
+  } else if (prev && list.some(f => f.name === prev)) {
+    sel.value = prev;
+  } else if (list.length) {
+    sel.value = list[0].name;
+  }
+}
+
+function followLiveTask() {
+  if (!currentLiveTaskId) return;
+  userPinnedLogTask = "";
+  const sel = document.getElementById("logFileSelect");
+  if (sel) sel.value = currentLiveTaskId;
+  fetchLogs(currentLiveTaskId);
+}
+
+/* Project Picker Modal */
+async function openProjectModal() {
+  document.getElementById("projModalBackdrop").classList.add("open");
+  try {
+    const q = currentDir ? `?dir=${encodeURIComponent(currentDir)}` : "";
+    const res = await apiGet("/api/projects/scan" + q);
+    scannedProjects = res.projects || [];
+    renderScannedProjects();
+  } catch (e) { toast(e.message); }
+}
+
+function closeProjectModal() {
+  document.getElementById("projModalBackdrop").classList.remove("open");
+}
+
+function renderScannedProjects() {
+  const kw = (document.getElementById("projSearchInput").value || "").trim().toLowerCase();
+  const list = scannedProjects.filter(p => !kw || p.name.toLowerCase().includes(kw) || p.dir.toLowerCase().includes(kw));
+  const grid = document.getElementById("projGrid");
+  grid.innerHTML = list.map(p => {
+    const active = p.dir === currentDir;
+    return `
+      <div class="proj-card ${active ? "active" : ""}" onclick="selectProject('${esc(p.dir).replace(/'/g, "\\'")}')">
+        <div class="row" style="justify-content:space-between;">
+          <strong>📁 ${esc(p.name)}</strong>
+          <div class="row" style="gap:4px;">
+            ${active ? `<span class="badge blue">${esc(t("active_tag"))}</span>` : ""}
+            ${p.has_ai ? `<span class="badge green">AI Team</span>` : ""}
+            ${p.is_recent && !active ? `<span class="badge">${esc(t("recent_tag"))}</span>` : ""}
+          </div>
+        </div>
+        <div class="proj-path">${esc(p.dir)}</div>
+      </div>`;
+  }).join("");
+}
+
+async function selectProject(dir) {
+  try {
+    currentDir = dir;
+    lastTimelineHash = "";
+    const s = await apiPost("/api/projects/switch", { dir });
+    renderState(s);
+    closeProjectModal();
+    toast(t("switched") + s.name);
+  } catch (e) { toast(e.message); }
+}
+
+async function pickFolder() {
+  try {
+    const res = await apiPost("/api/projects/pick", {});
+    if (res.cancelled) return;
+    if (res.state) {
+      renderState(res.state);
+      closeProjectModal();
+      toast(t("switched") + res.state.name);
+    }
+  } catch (e) { toast(e.message); }
+}
+
+async function initProject() {
+  try {
+    const res = await apiPost("/api/init", {});
+    renderState(res.state);
+    toast("Initialized!");
+  } catch (e) { toast(e.message); }
+}
+
+/* L1 Co-Creation Drawer */
+function openL1Drawer() { document.getElementById("l1DrawerBackdrop").classList.add("open"); }
+function closeL1Drawer() { document.getElementById("l1DrawerBackdrop").classList.remove("open"); }
+
+function startFromHero() {
+  const val = document.getElementById("heroGoalInput").value.trim();
+  if (!val) return toast(t("ph_idea"));
+  document.getElementById("l1GoalInput").value = val;
+  openL1Drawer();
+  startL1Discovery();
+}
+
+function resetDiscovery() {
+  l1Goal = ""; l1History = []; l1NorthStar = [];
+  selectedOpts = {}; adoptedSuggestions.clear();
+  document.getElementById("chatFeed").innerHTML = `<div class="muted">${esc(t("l1_hint"))}</div>`;
+  document.getElementById("replyBox").style.display = "none";
+}
+
+function updateReplyFromSelections() {
+  const parts = [];
+  Object.keys(selectedOpts).sort().forEach(k => parts.push(`${k}: ${selectedOpts[k]}`));
+  if (adoptedSuggestions.size) parts.push("Adopted: " + Array.from(adoptedSuggestions).join("; "));
+  document.getElementById("l1ReplyInput").value = parts.join(" | ");
+}
+
+function appendL1TurnToUI(turn, roundNo) {
+  const feed = document.getElementById("chatFeed");
+  if (roundNo === 1) feed.innerHTML = "";
+  selectedOpts = {}; adoptedSuggestions.clear();
+  (turn.north_star_notes || []).forEach(n => { if (n && !l1NorthStar.includes(n)) l1NorthStar.push(n); });
+
+  const qHtml = (turn.questions || []).map((qItem, idx) => {
+    const qText = typeof qItem === "string" ? qItem : qItem.q;
+    const opts = (typeof qItem === "object" && qItem.options) ? qItem.options : [];
+    const optHtml = opts.map(o => `<span class="pill" onclick="toggleOpt(this, 'Q${idx+1}', '${esc(o).replace(/'/g, "\\'")}')">${esc(o)}</span>`).join("");
+    return `<div style="margin-top:10px;"><strong>Q${idx+1}. ${esc(qText)}</strong><div class="pill-group">${optHtml}</div></div>`;
+  }).join("");
+
+  const sHtml = (turn.suggestions || []).map((s, idx) => `
+    <div class="suggestion-card" id="sug-${roundNo}-${idx}">
+      <span>💡 ${esc(s)}</span>
+      <button onclick="toggleSug('sug-${roundNo}-${idx}', '${esc(s).replace(/'/g, "\\'")}')">${esc(t("adopt"))}</button>
+    </div>`).join("");
+
+  const readyNote = turn.ready_to_draft ? `<div style="margin-top:10px;"><span class="badge green">${esc(t("l1_ready"))}</span></div>` : "";
+  feed.insertAdjacentHTML("beforeend", `
+    <div class="msg">
+      <div class="msg-role">L1 · Round ${roundNo}</div>
+      <div><strong>${esc(t("l1_understanding"))}</strong>${esc(turn.understanding || "")}</div>
+      ${sHtml ? `<div style="margin-top:10px;"><div class="muted">${esc(t("l1_suggestions"))}</div>${sHtml}</div>` : ""}
+      ${qHtml}
+      ${readyNote}
+    </div>`);
+  feed.scrollTop = feed.scrollHeight;
+  document.getElementById("replyBox").style.display = "flex";
+}
+
+function toggleOpt(el, qKey, val) {
+  el.parentElement.querySelectorAll(".pill").forEach(p => p.classList.remove("selected"));
+  el.classList.add("selected");
+  selectedOpts[qKey] = val;
+  updateReplyFromSelections();
+}
+
+function toggleSug(cardId, val) {
+  const card = document.getElementById(cardId);
+  const btn = card.querySelector("button");
+  if (adoptedSuggestions.has(val)) {
+    adoptedSuggestions.delete(val);
+    card.classList.remove("adopted");
+    btn.textContent = t("adopt");
+  } else {
+    adoptedSuggestions.add(val);
+    card.classList.add("adopted");
+    btn.textContent = t("adopted");
+  }
+  updateReplyFromSelections();
+}
+
+async function startL1Discovery() {
+  const goal = document.getElementById("l1GoalInput").value.trim();
+  if (!goal) return toast(t("ph_idea"));
+  l1Goal = goal; l1History = []; l1NorthStar = [];
+  const btn = document.getElementById("l1StartBtn");
+  btn.disabled = true; btn.textContent = t("thinking");
+  try {
+    const res = await apiPost("/api/l1/discover", { goal: l1Goal, qa_history: [], round_no: 1 });
+    window._lastL1Turn = res.turn;
+    appendL1TurnToUI(res.turn, 1);
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = t("btn_send_l1"); }
+}
+
+async function sendL1Reply() {
+  const reply = document.getElementById("l1ReplyInput").value.trim();
+  if (!reply) return toast(t("ph_reply"));
+  const last = window._lastL1Turn || {};
+  l1History.push({ understanding: last.understanding || "", suggestions: last.suggestions || [], user: reply });
+  document.getElementById("chatFeed").insertAdjacentHTML("beforeend", `<div class="msg user"><div class="msg-role">${esc(t("you"))}</div><div>${esc(reply)}</div></div>`);
+  document.getElementById("l1ReplyInput").value = "";
+
+  const btn = document.getElementById("l1NextBtn");
+  btn.disabled = true; btn.textContent = t("thinking");
+  try {
+    const roundNo = l1History.length + 1;
+    const res = await apiPost("/api/l1/discover", { goal: l1Goal, qa_history: l1History, round_no: roundNo });
+    window._lastL1Turn = res.turn;
+    appendL1TurnToUI(res.turn, roundNo);
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = t("btn_next_round"); }
+}
+
+async function generateBlueprint() {
+  const reply = document.getElementById("l1ReplyInput").value.trim();
+  if (reply) {
+    const last = window._lastL1Turn || {};
+    l1History.push({ understanding: last.understanding || "", suggestions: last.suggestions || [], user: reply });
+    document.getElementById("l1ReplyInput").value = "";
+  }
+  const btn = document.getElementById("l1DraftBtn");
+  btn.disabled = true; btn.textContent = t("drafting");
+  try {
+    const res = await apiPost("/api/l1/draft", { goal: l1Goal, qa_history: l1History, north_star: l1NorthStar });
+    document.getElementById("specEditor").value = res.spec;
+    setBlueprintMode("visual");
+    renderBlueprintVisual(res.spec);
+    closeL1Drawer();
+    toast(t("saved_spec"));
+    refreshState();
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = t("btn_gen_bp"); }
+}
+
+async function refineBlueprint() {
+  const note = document.getElementById("refineInput").value.trim();
+  if (!note) return toast(t("ph_refine"));
+  const btn = document.getElementById("refineBtn");
+  btn.disabled = true; btn.textContent = t("refining");
+  try {
+    const res = await apiPost("/api/l1/refine", { note });
+    document.getElementById("specEditor").value = res.spec;
+    document.getElementById("refineInput").value = "";
+    renderBlueprintVisual(res.spec);
+    toast(t("saved_spec"));
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = t("btn_refine"); }
+}
+
+async function saveSpec() {
+  try {
+    const spec = document.getElementById("specEditor").value;
+    await apiPost("/api/spec/save", { spec });
+    if (stateCache) stateCache.spec = spec;
+    renderBlueprintVisual(spec);
+    toast(t("saved_spec"));
+  } catch (e) { toast(e.message); }
+}
+
+async function saveMemory() {
+  try {
+    const memory = document.getElementById("memoryEditor").value;
+    await apiPost("/api/memory/save", { memory });
+    if (stateCache) stateCache.memory = memory;
+    renderMemoryVisual(memory);
+    toast(t("saved_mem"));
+  } catch (e) { toast(e.message); }
+}
+
+async function resetTask(idx) {
+  if (!stateCache || !stateCache.tasks) return;
+  stateCache.tasks[idx].status = "todo";
+  stateCache.tasks[idx].retries = 0;
+  stateCache.tasks[idx].esc_stage = "l3_normal";
+  delete stateCache.tasks[idx].last_feedback;
+  stateCache.tasks[idx].attempt_history = [];
+  try {
+    await apiPost("/api/tasks/save", { tasks: stateCache.tasks });
+    renderTasks(stateCache.tasks);
+    toast(`Reset ${stateCache.tasks[idx].id} → todo`);
+  } catch (e) { toast(e.message); }
+}
+
+async function runPlan() {
+  const scope = document.getElementById("planScopeInput").value.trim();
+  if (!scope) return toast(t("ph_scope"));
+  try {
+    await apiPost("/api/run/plan", { scope, append: document.getElementById("planAppendChk").checked });
+    openTab("logs");
+    refreshState();
+  } catch (e) { toast(e.message); }
+}
+
+async function runExec(taskId) {
+  try {
+    await apiPost("/api/run/exec", {
+      task: taskId || "",
+      auto_branch: document.getElementById("execBranchChk").checked,
+      parallel_l3: document.getElementById("execParallelChk").checked,
+      allow_dirty: document.getElementById("execDirtyChk").checked,
+    });
+    openTab("logs");
+    refreshState();
+  } catch (e) { toast(e.message); }
+}
+
+async function runQuick() {
+  const goal = document.getElementById("quickGoalInput").value.trim();
+  if (!goal) return toast(t("ph_quick"));
+  const files = document.getElementById("quickFilesInput").value.split(",").map(s => s.trim()).filter(Boolean);
+  try {
+    await apiPost("/api/run/quick", {
+      goal, files,
+      verify_cmd: document.getElementById("quickVerifyInput").value.trim(),
+      no_review: document.getElementById("quickNoReviewChk").checked,
+      no_commit: document.getElementById("quickNoCommitChk").checked,
+      allow_dirty: document.getElementById("execDirtyChk").checked,
+    });
+    openTab("logs");
+    refreshState();
+  } catch (e) { toast(e.message); }
+}
+
+async function runCompact() {
+  try {
+    await apiPost("/api/run/compact", {});
+    openTab("logs");
+  } catch (e) { toast(e.message); }
+}
+
+async function stopJob() {
+  try {
+    await apiPost("/api/run/stop", {});
+    refreshState();
+  } catch (e) { toast(e.message); }
+}
+
+function openTaskLog(taskId) {
+  openTab("logs");
+  document.getElementById("logFileSelect").value = taskId;
+  fetchLogs(taskId);
+}
+
+function fallbackParseEvents(rawText) {
+  if (!rawText || !rawText.trim()) return [];
+  const blocks = rawText.split("========================================================================").map(b => b.trim()).filter(Boolean);
+  return blocks.slice(-30).map(b => {
+    const lines = b.split("\n");
+    const hdr = lines[0] || "";
+    const m = hdr.match(/^\[([^\]]+)\]\s*(.*)$/);
+    const ts = m ? m[1].slice(-8) : "";
+    const title = m ? m[2] : hdr;
+    const body = lines.slice(1).join("\n").trim();
+    const ok = title.includes("code=0") || title.includes("approved=True");
+    const err = title.includes("BLOCKED") || title.includes("code=1") || title.includes("approved=False");
+    return {
+      ts,
+      kind: title.split(" ")[0] || "LOG",
+      title,
+      status: err ? "warn" : ok ? "ok" : "info",
+      summary: title,
+      details: body.slice(-1800),
+    };
+  });
+}
+
+async function fetchLogs(explicitTask) {
+  try {
+    const task = explicitTask || document.getElementById("logFileSelect").value || "";
+    const q = `?dir=${encodeURIComponent(currentDir)}&task=${encodeURIComponent(task)}&tail=250`;
+    const res = await apiGet("/api/logs" + q);
+    renderLogSelector(res.files || []);
+    if (res.selected) document.getElementById("logFileSelect").value = res.selected;
+    const dirBadge = document.getElementById("taskDirBadge");
+    if (res.task_dir) {
+      dirBadge.textContent = `📁 ${res.task_dir}/`;
+      dirBadge.style.display = "inline-block";
+    } else {
+      dirBadge.style.display = "none";
+    }
+    const events = (res.events && res.events.length) ? res.events : fallbackParseEvents(res.content || "");
+    renderFlowEvolution(res.flow || null, events);
+    const pre = document.getElementById("taskLogConsole");
+    pre.textContent = res.content || "-";
+    pre.scrollTop = pre.scrollHeight;
+  } catch (e) {}
+}
+
+async function refreshState() {
+  try {
+    const q = currentDir ? `?dir=${encodeURIComponent(currentDir)}` : "";
+    const s = await apiGet("/api/state" + q);
+    renderState(s);
+  } catch (e) {}
+}
+
+setLang(lang);
+refreshState();
+setInterval(() => {
+  refreshState();
+  if (document.getElementById("tab-logs").classList.contains("active")) fetchLogs();
+}, 2000);
+</script>
+</body>
+</html>
