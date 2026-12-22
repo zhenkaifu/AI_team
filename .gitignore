@@ -1,0 +1,11 @@
+# Dependencies & caches
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS & local state
+.DS_Store
+.recent-projects.json
+.ai/
+analysis_inputs/

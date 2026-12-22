@@ -1,0 +1,11 @@
+{
+  "name": "ai-team-workflow",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "python run.py ui --no-open"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}
