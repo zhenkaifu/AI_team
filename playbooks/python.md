@@ -1,3 +1,3 @@
-- 优先使用 `python3 -m pytest` 运行测试，避免全局 PATH 中 pytest 与虚拟环境版本不一致。
-- 留意 Python 版本兼容性（如类型注解兼容与依赖版本），新增模块确保 `__init__.py` 与导入路径一致。
-- 若使用 `ruff` / `py_compile`，优先在本地先做语法与导入校验。
+- 严格复用任务 `verify_cmd` 指定的 Python/pytest 路径（如 `.venv/bin/pytest`）；调试与自测只跑本任务目标测试文件加 `-vv --tb=short`（或 `-k`），禁止擅自改用全局 `python`/`python3` 或在对话内跑全量 `pytest -q`。
+- 修改文件直接用 `apply_patch` 一次改到位；严禁用 `python - <<'PY'` 临时脚本反复零敲碎打改写文件，严禁在代码里塞临时 `print()` 调试后再清理，也无需手动跑 `python_repl` 试错。
+- 留意 Python 版本兼容性与导入路径一致性。
