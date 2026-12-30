@@ -4624,16 +4624,47 @@ async function saveGithubSettings() {
   } catch (e) { toast(e.message); }
 }
 
-async function restartUiServer() {
+async function restartUiServer(force = false) {
   const btn = document.getElementById("restartServerBtn");
+  const restoreBtn = () => {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = lang === "zh" ? "🔄 后端已更新·点此重启" : "🔄 Backend updated · Restart";
+    }
+  };
   if (btn) { btn.disabled = true; btn.textContent = lang === "zh" ? "⏳ 重启中..." : "⏳ Restarting..."; }
   try {
-    await apiPost("/api/server/restart", {});
+    const res = await fetch("/api/server/restart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dir: currentDir, force: Boolean(force) }),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (res.status === 409 && data.busy && !force) {
+      const msg = lang === "zh"
+        ? `当前仍有 AI 任务（${data.action || "exec"}）正在后台运行。\n\n直接重启会强制中止当前任务（稍后可断点续跑）。确定要中止任务并重启后端吗？`
+        : `An AI job (${data.action || "exec"}) is still running.\n\nForce-stop the job and restart backend now?`;
+      if (window.confirm(msg)) {
+        return restartUiServer(true);
+      }
+      restoreBtn();
+      return;
+    }
+    if (!res.ok) {
+      if (res.status === 404) {
+        toast(lang === "zh" ? "当前是旧版进程，请在终端手动重启 aiteam ui" : "Old server process — please restart aiteam ui in terminal");
+      } else {
+        toast(data.error || data.message || "Restart failed");
+      }
+      restoreBtn();
+      return;
+    }
     toast(lang === "zh" ? "正在重启后端服务，2 秒后自动刷新..." : "Restarting backend...");
     setTimeout(() => location.reload(), 2000);
   } catch (e) {
     toast(lang === "zh" ? "当前是旧版进程，请在终端手动重启 aiteam ui" : "Old server process — please restart aiteam ui in terminal");
-    if (btn) { btn.disabled = false; btn.textContent = "🔄 后端已更新·点此重启"; }
+    restoreBtn();
   }
 }
 
@@ -7003,7 +7034,8 @@ function renderRunAppState(guide, runner) {
   const g = _runAppCache.guide || {};
   const r = _runAppCache.runner || {};
   const isRunningHere = r.status === "running" && r.is_current_project !== false;
-  const isFailedHere = r.status === "failed" && r.is_current_project !== false;
+  const isSignalStopCode = [143, -15, 130, -2].includes(Number(r.exit_code));
+  const isFailedHere = r.status === "failed" && r.is_current_project !== false && !isSignalStopCode;
 
   // 1. Update Topbar Run button
   const topBtn = document.getElementById("appRunTopBtn");
@@ -7080,7 +7112,7 @@ function renderRunAppState(guide, runner) {
     } else if (r.status === "done" && r.is_current_project !== false) {
       stBadge.textContent = lang === "en" ? `✓ Finished (${r.elapsed_s || 0}s)` : `✓ 执行完成 (${r.elapsed_s || 0}s)`;
       stBadge.className = "badge green";
-    } else if (r.status === "stopped" && r.is_current_project !== false) {
+    } else if ((r.status === "stopped" || (r.status === "failed" && isSignalStopCode)) && r.is_current_project !== false) {
       stBadge.textContent = lang === "en" ? "⏹ Stopped" : "⏹ 已停止";
       stBadge.className = "badge";
     } else {

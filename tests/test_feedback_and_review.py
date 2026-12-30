@@ -92,15 +92,16 @@ class ReviewDiffTests(unittest.TestCase):
 
         self.assertGreater(len(chunks), 1)
         self.assertEqual("".join(chunks), diff)
-        self.assertIn("FILE_0_LINE_0", chunks[0])
+        self.assertIn("变更概览：", chunks[0])
+        self.assertTrue(any("FILE_0_LINE_0" in c for c in chunks))
         self.assertIn("FILE_3_LINE_34", chunks[-1])
 
     @patch("run._r_code_review_chunk", return_value=(True, "本段通过", False))
     def test_r_reviews_every_diff_segment(self, review_chunk):
-        diff = "\n".join(f"diff --git a/f{i}.py b/f{i}.py\n+{('x' * 1500)}" for i in range(3))
+        diff = "\n".join(f"diff --git a/f{i}.py b/f{i}.py\n+{('x' * 23000)}" for i in range(3))
 
         approved, reason, invalid = run.r_code_review(
-            Path("/repo"), {"diff_max_chars": 2000}, {"id": "T1"}, diff
+            Path("/repo"), {"r_review_chunk_chars": 24000}, {"id": "T1"}, diff
         )
 
         self.assertTrue(approved)
@@ -118,33 +119,40 @@ class FailureRoutingTests(unittest.TestCase):
         self.cfg = run.normalize_l3_config(copy.deepcopy(run.DEFAULT_CONFIG))
 
     def test_hybrid_keeps_deterministic_test_failure_local_once_more(self):
+        hybrid_cfg = copy.deepcopy(self.cfg)
+        hybrid_cfg["l3_mode"] = "hybrid"
+        hybrid_cfg = run.normalize_l3_config(hybrid_cfg)
         cmd, role, cloud = run.select_l3_cmd(
-            self.cfg,
+            hybrid_cfg,
             {"retries": 1, "attempt_history": []},
             "验证命令 `npm test` 失败：\nAssertionError: expected 1 but received 2",
         )
 
-        self.assertEqual(cmd, self.cfg["l3_local_cmd"])
+        self.assertEqual(cmd, hybrid_cfg["l3_local_cmd"])
         self.assertEqual(role, "L3-code")
         self.assertFalse(cloud)
 
     def test_architecture_failure_goes_directly_to_deepseek(self):
+        hybrid_cfg = copy.deepcopy(self.cfg)
+        hybrid_cfg["l3_mode"] = "hybrid"
+        hybrid_cfg = run.normalize_l3_config(hybrid_cfg)
         cmd, role, cloud = run.select_l3_cmd(
-            self.cfg,
+            hybrid_cfg,
             {"retries": 1, "attempt_history": []},
             "代码检查员 R 未通过：父组件没有监听 emit，跨文件接口契约未接线",
         )
 
-        self.assertEqual(cmd, self.cfg["l3_deepseek_cmd"])
+        self.assertEqual(cmd, hybrid_cfg["l3_deepseek_cmd"])
         self.assertEqual(role, "L3-fix")
         self.assertTrue(cloud)
 
     def test_repeated_same_failure_skips_second_deepseek_attempt(self):
         task = {
-            "retries": 2,
+            "retries": 3,
             "attempt_history": [
                 {"round": 1, "sig": "same"},
                 {"round": 2, "sig": "same"},
+                {"round": 3, "sig": "same"},
             ],
         }
 
@@ -195,10 +203,11 @@ class UsageStatsTests(unittest.TestCase):
             stat = report["l3_by_task"]["T1"]
             self.assertEqual(stat["calls"], 2)
             self.assertEqual(stat["api_calls"], 1)
-            self.assertEqual(stat["est_tokens"], 340)
+            # 120 (API 精确值) + 估算 (600+60)*0.42 校准值 = 396
+            self.assertEqual(stat["est_tokens"], 396)
             self.assertEqual(stat["prompt_chars"], 900)
             self.assertEqual(stat["output_chars"], 120)
-            self.assertEqual(report["l3_total_tokens"], 340)
+            self.assertEqual(report["l3_total_tokens"], 396)
             self.assertNotIn("L2-review", stat["models"])
 
 

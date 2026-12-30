@@ -181,6 +181,41 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
+def _atomic_write_text(path: Path, text: str, *, mode: Optional[int] = None) -> None:
+    """进程/线程安全的原子写文件：先写入同目录唯一临时文件，再用 os.replace 瞬间替换目标，
+    彻底避免强退、热重启或并发读写导致 tasks.json / config.json 等关键状态文件写坏或变空。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        if mode is not None:
+            try:
+                os.chmod(tmp, mode)
+            except OSError:
+                pass
+        os.replace(tmp, path)
+        if mode is not None:
+            try:
+                os.chmod(path, mode)
+            except OSError:
+                pass
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def save_config(root: Path, cfg: dict[str, Any]) -> None:
+    """原子保存项目 .ai/config.json。"""
+    with _STATE_LOCK:
+        _atomic_write_text(
+            ai_paths(root)["config"],
+            json.dumps(cfg, ensure_ascii=False, indent=2),
+        )
+
+
 DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1"
 
 PROVIDER_SPECS: dict[str, dict[str, Any]] = {
@@ -409,6 +444,46 @@ def extract_profile_from_config(cfg: dict[str, Any]) -> dict[str, Any]:
     return prof
 
 
+def _auto_adapt_default_roles_for_host(out: dict[str, Any]) -> None:
+    """当用户尚未显式保存全局默认配队时，按本机真实已安装的 CLI / API Key 自动补齐缺失角色，
+    避免新项目 `aiteam init` 后因本机未安装默认 `kimi` 而在第一步直接自检失败。"""
+    strong_candidates: list[tuple[str, list[str]]] = [
+        ("agy", ["agy", "-p", "{prompt}"]),
+        ("claude", ["claude", "-p", "{prompt}"]),
+        ("kimi", ["kimi", "-p", "{prompt}"]),
+        ("codex", ["codex", "exec", "{prompt}"]),
+    ]
+    installed_strong: Optional[list[str]] = None
+    for bin_name, tmpl in strong_candidates:
+        if resolve_cli_binary(bin_name):
+            installed_strong = list(tmpl)
+            break
+
+    has_ds_key = bool(_resolve_provider_effective_credentials("deepseek")[0])
+    ds_readonly_cmd = [
+        "deepseek", "--workspace", ".", "--no-global", "--read-only", "--quiet",
+        "--max-steps", "{max_steps}", "--prompt", "{prompt}",
+    ]
+    ds_code_cmd = list(DEFAULT_CONFIG["l3_cmd"])
+
+    for key, is_coder in (
+        ("l1_cmd", False),
+        ("l2_cmd", False),
+        ("final_review_cmd", False),
+        ("l3_kimi_cmd", True),
+    ):
+        cur = out.get(key)
+        if not isinstance(cur, list) or not cur or is_local_l3_cmd(cur):
+            continue
+        bin_name = str(cur[0]).strip()
+        if resolve_cli_binary(bin_name):
+            continue
+        if installed_strong is not None:
+            out[key] = list(installed_strong)
+        elif has_ds_key:
+            out[key] = list(ds_code_cmd if is_coder else ds_readonly_cmd)
+
+
 def apply_global_defaults_to_config(cfg: dict[str, Any]) -> dict[str, Any]:
     """将用户本机 ~/.aiteam/credentials.json 中的全局默认配队与 Ollama 参数应用到新项目配置。"""
     out = json.loads(json.dumps(cfg))
@@ -424,6 +499,8 @@ def apply_global_defaults_to_config(cfg: dict[str, Any]) -> dict[str, Any]:
                 out["role_models"] = rm
             else:
                 out[k] = json.loads(json.dumps(prof[k]))
+    else:
+        _auto_adapt_default_roles_for_host(out)
 
     oll = g.get("ollama") or {}
     oll_url = str(oll.get("base_url") or DEFAULT_OLLAMA_BASE_URL)
@@ -503,17 +580,7 @@ def save_global_credentials(updates: dict[str, Any]) -> dict[str, Any]:
         os.chmod(path.parent, 0o700)
     except OSError:
         pass
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
-    try:
-        os.chmod(tmp, 0o600)
-    except OSError:
-        pass
-    tmp.replace(path)
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    _atomic_write_text(path, json.dumps(cur, ensure_ascii=False, indent=2), mode=0o600)
     return cur
 
 
@@ -561,9 +628,9 @@ def detect_kimi_cli_auth() -> dict[str, Any]:
         Path.home() / ".kimi" / "config.toml",
     ]
     for cfg_path in candidates:
-        if not cfg_path.is_file():
-            continue
         try:
+            if not cfg_path.is_file():
+                continue
             text = cfg_path.read_text(encoding="utf-8", errors="replace")
         except Exception:
             continue
@@ -1295,26 +1362,50 @@ def _project_uses_utility_css(root: Path, css_texts: list[str]) -> bool:
     return False
 
 
-def _extract_component_class_names(text: str) -> set[str]:
-    """从 TSX / JSX / Vue / HTML 中提取静态及常见模板条件字面量 class 名（跳过 CSS Modules styles.xxx）。"""
-    found: set[str] = set()
+def _extract_component_class_refs(text: str) -> tuple[set[str], set[str]]:
+    """从 TSX / JSX / Vue / HTML 中提取静态类名与模板字符串动态类前缀（跳过 CSS Modules styles.xxx）。
+    返回 (exact_classes, dynamic_prefixes)：
+    - 如 `className={`reminder-card reminder-card--${tone}`}` 会拆出 exact={'reminder-card'} 与 dynamic_prefix={'reminder-card--'}，
+      杜绝把 `--${...}` 误切为不存在的静态类 `.reminder-card--` 造成误打回！
+    """
+    exact: set[str] = set()
+    dynamic_prefixes: set[str] = set()
+    _DYN_SENTINEL = "\x00DYN\x00"
+
     # className="a b" or class="a b"
     for m in re.finditer(r'(?:className|class)\s*=\s*["\']([^"\']+)["\']', text):
         for tok in m.group(1).split():
             if re.match(r"^[a-zA-Z_][a-zA-Z0-9_-]*$", tok):
-                found.add(tok)
-    # className={`a ${cond ? 'b' : 'c'}`}
+                exact.add(tok)
+
+    # className={`a b--${tone} ${cond ? 'c' : 'd'}`}
     for m in re.finditer(r'className\s*=\s*\{`([^`]+)`\}', text):
         raw = m.group(1)
-        static_part = re.sub(r"\$\{[^}]*\}", " ", raw)
-        for tok in static_part.split():
-            if re.match(r"^[a-zA-Z_][a-zA-Z0-9_-]*$", tok):
-                found.add(tok)
-        for lit in re.findall(r"['\"]([a-zA-Z_][a-zA-Z0-9_\s-]+)['\"]", raw):
-            for tok in lit.split():
-                if re.match(r"^[a-zA-Z_][a-zA-Z0-9_-]*$", tok):
-                    found.add(tok)
-    return found
+        # 用占位符而非空格替换 ${...}，防止 `card--${tone}` 被切碎成 `card--` 静态类
+        marked = re.sub(r"\$\{[^}]*\}", _DYN_SENTINEL, raw)
+        for tok in marked.split():
+            if _DYN_SENTINEL in tok:
+                prefix = tok.split(_DYN_SENTINEL, 1)[0]
+                if prefix and re.match(r"^[a-zA-Z_][a-zA-Z0-9_-]*[-_]$", prefix):
+                    dynamic_prefixes.add(prefix)
+            elif re.match(r"^[a-zA-Z_][a-zA-Z0-9_-]*$", tok):
+                exact.add(tok)
+        # 提取 ${...} 内部条件分支里的字面量类名（如 cond ? 'btn--active' : 'btn--idle'）
+        for expr in re.findall(r"\$\{([^}]*)\}", raw):
+            for lit in re.findall(r"['\"]([a-zA-Z_][a-zA-Z0-9_\s-]+)['\"]", expr):
+                for tok in lit.split():
+                    if re.match(r"^[a-zA-Z_][a-zA-Z0-9_-]*$", tok):
+                        if tok.endswith(("-", "_")):
+                            dynamic_prefixes.add(tok)
+                        else:
+                            exact.add(tok)
+    return exact, dynamic_prefixes
+
+
+def _extract_component_class_names(text: str) -> set[str]:
+    """向后兼容封装：返回从组件源码提取出的静态类名集合。"""
+    exact, _ = _extract_component_class_refs(text)
+    return exact
 
 
 def audit_frontend_css_contracts(
@@ -1349,6 +1440,8 @@ def audit_frontend_css_contracts(
     all_css_classes: set[str] = set()
     css_texts: list[str] = []
     bloat_notes: list[str] = []
+    norm_focus_set = {_norm_rel(f) for f in (focus_files or []) if f}
+    focus_dir_set = {Path(f).parent.as_posix() for f in norm_focus_set}
     for cf in css_files:
         try:
             raw_css = cf.read_text(encoding="utf-8", errors="replace")
@@ -1361,7 +1454,9 @@ def audit_frontend_css_contracts(
         line_cnt = len(raw_css.splitlines())
         if line_cnt >= 900:
             rel_c = cf.relative_to(root).as_posix()
-            bloat_notes.append(f"`{rel_c}` 已膨胀至 {line_cnt} 行（可能存在大量历史废弃样式残留或旧 max-width 冲突）")
+            # 指定了 focus_files 时，仅提示当前任务相关目录的样式膨胀，不在无关模块里刷屏干扰
+            if not norm_focus_set or rel_c in norm_focus_set or Path(rel_c).parent.as_posix() in focus_dir_set:
+                bloat_notes.append(f"`{rel_c}` 已膨胀至 {line_cnt} 行（可能存在大量历史废弃样式残留或旧 max-width 冲突）")
 
     if _project_uses_utility_css(root, css_texts):
         return {"skipped": True, "reason": "utility_css", "missing_by_file": {}, "total_missing": 0, "bloat_notes": [], "summary_text": ""}
@@ -1420,8 +1515,8 @@ def audit_frontend_css_contracts(
         # 跳过纯 CSS Modules 文件（如 import styles from './X.module.css'）
         if re.search(r"\.module\.(?:css|scss|less)['\"]", txt):
             continue
-        used_classes = _extract_component_class_names(txt)
-        if not used_classes:
+        used_classes, dyn_prefixes = _extract_component_class_refs(txt)
+        if not used_classes and not dyn_prefixes:
             continue
         missing: list[str] = []
         for cls in sorted(used_classes):
@@ -1431,6 +1526,14 @@ def audit_frontend_css_contracts(
             has_proj_prefix = any(cls.startswith(p) for p in css_prefixes)
             if is_bem or has_proj_prefix:
                 missing.append(cls)
+        # 动态模板前缀（如 reminder-card--${tone}）：只要全仓 CSS 存在以该前缀开头的定义（如 .reminder-card--slate）即通过，真正漏写修饰符组才拦截
+        for pref in sorted(dyn_prefixes):
+            is_bem = ("__" in pref) or ("--" in pref)
+            has_proj_prefix = any(pref.startswith(p) for p in css_prefixes)
+            if not (is_bem or has_proj_prefix):
+                continue
+            if not any(c.startswith(pref) for c in all_css_classes):
+                missing.append(f"{pref}*")
         if missing:
             rel = cp.resolve().relative_to(root.resolve()).as_posix()
             missing_by_file[rel] = missing
@@ -1453,6 +1556,41 @@ def audit_frontend_css_contracts(
     }
 
 
+def _task_has_pending_downstream_css(
+    task: dict[str, Any],
+    all_tasks: Optional[list[dict[str, Any]]],
+    touched_rels: Optional[list[str]] = None,
+) -> bool:
+    """判断本任务是否属于「仅改前端组件、白名单不含 .css，且任务表中存在后续待办 CSS 任务」的分工模式。
+    作为 CSS 契约门禁与 L3 Prompt 技能规范的唯一事实来源：
+    - 仅当下游确实存在待办 CSS 任务时才返回 True（绝不因漏配 CSS 任务而放过样式断链）。
+    """
+    task_files = [str(f).strip() for f in (task.get("files") or []) if str(f).strip()]
+    task_files_low = [f.lower() for f in task_files]
+    if not task_files_low:
+        return False
+    if any(f == "*" or f.endswith((".css", ".scss", ".less")) for f in task_files_low):
+        return False
+    comp_rels = [
+        r for r in (touched_rels or task_files)
+        if Path(str(r)).suffix.lower() in _UI_COMPONENT_EXTS
+    ]
+    if not comp_rels:
+        return False
+    cur_id = str(task.get("id") or "")
+    touched_dirs = {Path(_norm_rel(str(r))).parent.as_posix() for r in comp_rels}
+    for ot in (all_tasks or []):
+        if not isinstance(ot, dict) or str(ot.get("id") or "") == cur_id or str(ot.get("status") or "") == "done":
+            continue
+        for of in (ot.get("files") or []):
+            of_low = str(of).lower()
+            if of_low.endswith((".css", ".scss", ".less")):
+                of_dir = Path(_norm_rel(str(of))).parent.as_posix()
+                if of_dir in touched_dirs or of_dir == "." or any(d.startswith(of_dir + "/") for d in touched_dirs):
+                    return True
+    return False
+
+
 def check_task_css_contract_gate(
     root: Path,
     cfg: dict[str, Any],
@@ -1472,30 +1610,12 @@ def check_task_css_contract_gate(
     if audit.get("skipped") or int(audit.get("total_missing") or 0) < 3:
         return True, ""
 
-    task_files = [str(f).lower() for f in (task.get("files") or [])]
-    task_allows_css = any(f == "*" or f.endswith((".css", ".scss", ".less")) for f in task_files)
-    if not task_allows_css:
-        cur_id = str(task.get("id") or "")
-        touched_dirs = {Path(_norm_rel(r)).parent.as_posix() for r in ui_changed}
-        has_pending_css_task = False
-        for ot in (all_tasks or []):
-            if not isinstance(ot, dict) or str(ot.get("id") or "") == cur_id or str(ot.get("status") or "") == "done":
-                continue
-            for of in (ot.get("files") or []):
-                of_low = str(of).lower()
-                if of_low.endswith((".css", ".scss", ".less")):
-                    of_dir = Path(_norm_rel(str(of))).parent.as_posix()
-                    if of_dir in touched_dirs or of_dir == "." or any(d.startswith(of_dir + "/") for d in touched_dirs):
-                        has_pending_css_task = True
-                        break
-            if has_pending_css_task:
-                break
-        if has_pending_css_task:
-            print(
-                f"  ℹ️ [样式契约暂缓] 本任务未含 CSS 白名单且后续存在待办 CSS 任务，发现 {audit['total_missing']} 个新类名将在收口 CSS 任务中强制核验。",
-                flush=True,
-            )
-            return True, ""
+    if _task_has_pending_downstream_css(task, all_tasks, touched_rels=ui_changed):
+        print(
+            f"  ℹ️ [样式契约暂缓] 本任务未含 CSS 白名单且后续存在待办 CSS 任务，发现 {audit['total_missing']} 个新类名将在收口 CSS 任务中强制核验。",
+            flush=True,
+        )
+        return True, ""
 
     msg = (
         f"检测到严重的【前端 TSX/HTML ↔ CSS 样式断链】（共 {audit['total_missing']} 个自定义/BEM 类名在全仓 CSS 中完全未定义，"
@@ -1540,13 +1660,23 @@ def sh(
     return res.returncode, res.stdout.strip(), res.stderr.strip()
 
 
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+def strip_ansi(text: str) -> str:
+    """剥离终端 ANSI 颜色/光标转义码，防止 vitest/jest/chalk 等彩色日志占满截断预算并挤掉关键报错断言。"""
+    if not text or "\x1b" not in text:
+        return text or ""
+    return _ANSI_ESCAPE_RE.sub("", text)
+
+
 def full_failure_log(stdout: str, stderr: str) -> str:
     """传给下一轮执行层的完整错误；截断文本只能用于界面摘要。"""
     return "\n".join(part for part in [stdout, stderr] if part).strip()
 
 
 def trim_failure_log(stdout: str, stderr: str, max_chars: int = 2200) -> str:
-    combined = full_failure_log(stdout, stderr)
+    combined = strip_ansi(full_failure_log(stdout, stderr))
     if len(combined) <= max_chars:
         return combined
     head = combined[:500]
@@ -1722,6 +1852,8 @@ def record_central_error(
     """将任意项目运行过程中产生的【流程报错】集中镜像到 AI_team/.ai/errors/，方便统一调试。
     严格只记录报错/打回/熔断/崩溃，不写任何正常进度或无关信息；任何 IO 异常均静默忽略，绝不影响主流程。
     """
+    if os.environ.get("AITEAM_DISABLE_CENTRAL_ERROR_LOG") == "1":
+        return
     clean_summary = " ".join(str(summary or "").split())[:260]
     clean_detail = str(detail or "").strip()[:3000]
     if not clean_summary and not clean_detail:
@@ -1730,6 +1862,16 @@ def record_central_error(
         clean_summary = " ".join(clean_detail.splitlines()[:2])[:260]
     try:
         resolved_root = Path(project_root).expanduser().resolve()
+        # 避免单元测试临时目录（/tmp、/var/folders 等）污染真实的「🚨 流程报错」面板；
+        # 若测试显式重定向了 CENTRAL_ERRORS_DIR 或设置了 AITEAM_FORCE_CENTRAL_ERROR_LOG=1 则放行。
+        default_central = (AI_TEAM_HOME / ".ai" / "errors").resolve()
+        if (
+            os.environ.get("AITEAM_FORCE_CENTRAL_ERROR_LOG") != "1"
+            and CENTRAL_ERRORS_DIR.resolve() == default_central
+        ):
+            temp_roots = {Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}
+            if any(resolved_root == tr or tr in resolved_root.parents for tr in temp_roots):
+                return
         proj_name = resolved_root.name or str(resolved_root)
         slug = _safe_project_slug(resolved_root)
         now_s = now_iso()
@@ -1794,18 +1936,18 @@ def record_central_error(
             if len(entries) > 300:
                 entries = entries[-300:]
 
-            jsonl_path.write_text(
+            _atomic_write_text(
+                jsonl_path,
                 "\n".join(json.dumps(e, ensure_ascii=False) for e in entries) + "\n",
-                encoding="utf-8",
             )
-            (CENTRAL_ERRORS_DIR / "latest.md").write_text(
+            _atomic_write_text(
+                CENTRAL_ERRORS_DIR / "latest.md",
                 _render_central_errors_md(entries, "AI Team 跨项目流程报错汇总（最新在前）"),
-                encoding="utf-8",
             )
             proj_entries = [e for e in entries if e.get("project_root") == str(resolved_root)]
-            (CENTRAL_ERRORS_DIR / f"{slug}.md").write_text(
+            _atomic_write_text(
+                CENTRAL_ERRORS_DIR / f"{slug}.md",
                 _render_central_errors_md(proj_entries, f"{proj_name} 流程报错日志（最新在前）"),
-                encoding="utf-8",
             )
     except Exception:
         pass
@@ -1958,8 +2100,8 @@ def record_flow_step(
         if escalation_advice:
             flow["escalation"] = {"ts": datetime.now().strftime("%H:%M:%S"), "advice": escalation_advice[:3000]}
 
-        flow_file.write_text(json.dumps(flow, ensure_ascii=False, indent=2), encoding="utf-8")
-        (folder / "flow.md").write_text(_render_flow_markdown(flow), encoding="utf-8")
+        _atomic_write_text(flow_file, json.dumps(flow, ensure_ascii=False, indent=2))
+        _atomic_write_text(folder / "flow.md", _render_flow_markdown(flow))
 
     # 仅将流程中的报错/打回/熔断同步到 AI_team/.ai/errors/，过滤所有正常进度信息
     is_flow_err = (
@@ -2403,8 +2545,30 @@ def detect_run_guide(root: Path) -> dict[str, Any]:
 
     # 纯静态 HTML 兜底
     if not run_cmd:
+        ext_manifest = next(
+            (p for p in (root / "manifest.json", root / "extension" / "manifest.json") if p.is_file()),
+            None,
+        )
+        ext_meta: dict[str, Any] = {}
+        if ext_manifest is not None:
+            try:
+                parsed_m = json.loads(ext_manifest.read_text(encoding="utf-8"))
+                if isinstance(parsed_m, dict) and parsed_m.get("manifest_version") in (2, 3):
+                    ext_meta = parsed_m
+            except Exception:
+                ext_meta = {}
         static_html = next((p for p in (root / "index.html", root / "public" / "index.html", root / "dist" / "index.html") if p.is_file()), None)
-        if static_html:
+        if ext_meta:
+            mv = ext_meta.get("manifest_version", 3)
+            ext_dir_rel = ext_manifest.parent.relative_to(root).as_posix() if ext_manifest is not None else "."
+            load_dir_label = "项目根目录" if ext_dir_rel == "." else f"`{ext_dir_rel}/` 目录"
+            app_type = "extension"
+            app_type_label = f"Chrome 浏览器扩展 (Manifest V{mv})"
+            icon = "🧩"
+            expected_url = "chrome://extensions/"
+            summary = f"在 Chrome 地址栏打开 `chrome://extensions/` → 开启右上角「开发者模式」→ 点击「加载已解压的扩展程序」并选择{load_dir_label}，即可使用「{title}」。"
+            notes.append(f"加载目录：{load_dir_label}（含 `manifest.json`）。修改代码后在扩展管理页点击刷新图标即可生效。")
+        elif static_html:
             app_type = "web"
             app_type_label = "静态网页应用 (HTML)"
             icon = "🌐"
@@ -2620,7 +2784,7 @@ def sync_readme_run_section(
     """将启动运行指南幂等同步到项目 README.md（不破坏用户手写的其他章节）。
     返回 (changed, message)。"""
     g = guide or load_run_guide(root)
-    if not g.get("run_cmd") and not g.get("install_cmd"):
+    if not g.get("run_cmd") and not g.get("install_cmd") and g.get("app_type") != "extension":
         return False, "尚未检测到可用的启动命令，跳过更新 README.md"
 
     section = render_readme_run_section(root, g)
@@ -2877,7 +3041,7 @@ def ensure_initialized(root: Path, force_config: bool = False) -> dict[str, Any]
         cfg["stacks"] = detected["stacks"]
         cfg["verify_cmd"] = detected["verify_cmd"]
         cfg["lint_cmd"] = detected["lint_cmd"]
-        paths["config"].write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        save_config(root, cfg)
     else:
         cfg = load_config(root)
 
@@ -2941,6 +3105,7 @@ def load_role_playbooks(
     stacks: Optional[list[str]] = None,
     is_retry: bool = False,
     max_chars: int = 900,
+    defer_css_to_downstream: bool = False,
 ) -> str:
     """按角色与当前任务文件后缀动态按需加载精简 Playbook，既提质量又省 Token"""
     if not PLAYBOOKS_DIR.exists():
@@ -2976,8 +3141,33 @@ def load_role_playbooks(
     for name in list(dict.fromkeys(names)):
         pb = PLAYBOOKS_DIR / f"{name}.md"
         if pb.exists():
-            parts.append(f"[{name}]\n{pb.read_text(encoding='utf-8').strip()}")
-    return "\n\n".join(parts).strip()[:max_chars]
+            body = pb.read_text(encoding="utf-8").strip()
+            if defer_css_to_downstream and name == "frontend-design":
+                # 下游已有明确 CSS 任务负责样式时，替换“必须同步改 .css”的矛盾条文，杜绝 L3 越界碰 CSS 后连续空转 grep
+                rewritten_lines: list[str] = []
+                for ln in body.splitlines():
+                    if "TSX/HTML ↔ CSS 同改" in ln or ("必须同步在对应" in ln and ".css" in ln):
+                        rewritten_lines.append(
+                            "- **组件类名约定（样式由后续 CSS 任务负责）**：本任务白名单不含 `.css`，严禁尝试修改或反复 `grep` 排查 `.css` 文件；只需沿用项目 BEM 规范为组件写好语义化 `className` 即可。"
+                        )
+                    else:
+                        rewritten_lines.append(ln)
+                body = "\n".join(rewritten_lines)
+            parts.append(f"[{name}]\n{body}")
+    if role == "r" and touches_fe:
+        # 前端任务动态补充通用 UI 守卫审查条目（非 UI 任务不灌入，既不丢关键防 Bug 原则又零噪音）
+        parts.append(
+            "[review-r-frontend]\n"
+            "- 前端守卫核查：按钮禁用态与提示是否覆盖 handler 全部提前返回守卫；异步请求/资源错误态是否绑定当前标识（禁止用 `!prev.error` 永久锁死恢复）；"
+            "列表空态是否区分加载中/失败/数据源为空/过滤为空；成功后的次级刷新是否与主操作错误隔离（如 `Promise.allSettled`）。"
+        )
+    joined = "\n\n".join(parts).strip()
+    if len(joined) <= max_chars:
+        return joined
+    # 按完整行边界截断，杜绝把规范条文腰斩成半句话
+    head = joined[:max_chars]
+    cut_nl = head.rfind("\n")
+    return head[:cut_nl].rstrip() if cut_nl >= int(max_chars * 0.65) else head.rstrip()
 
 
 MAX_PROJECT_LESSONS = 15
@@ -3377,24 +3567,39 @@ def save_project_lessons(root: Path, lessons: list[str]) -> list[str]:
 
 
 def _filter_lessons_by_domain(lessons: list[str], task: Optional[dict[str, Any]]) -> list[str]:
-    """按当前任务前后端域过滤明显无关的跨栈铁律，保留同域与通用铁律。"""
+    """按当前任务所属域精准过滤明显无关的避坑铁律，保留同域与所有逻辑/通用铁律（宁多留不误删）。"""
     if not task or not lessons:
         return lessons
     files = [str(f).lower() for f in (task.get("files") or [])]
     has_py = any(f.endswith(".py") or "backend/" in f for f in files)
     has_fe = any(f.endswith((".vue", ".tsx", ".jsx", ".ts", ".js", ".mjs", ".html", ".css", ".scss")) or "frontend/" in f for f in files)
-    if has_py == has_fe:
-        return lessons
+    has_ui_style = any(f.endswith((".vue", ".tsx", ".jsx", ".svelte", ".html", ".htm", ".css", ".scss", ".less")) for f in files)
     fe_only_cues = (".vue", "前端", "抽屉", "按钮", "面板", "css", "样式", "骨架", "徽章", "voicemix", "disabled")
     be_only_cues = (".py", "后端", "pytest", "ffmpeg", "sqlalchemy", "alembic", "fastapi", "migrations", ".venv")
+    # 针对纯逻辑/主进程任务（无 .tsx/.jsx/.vue/.css/.html）：仅剔除纯视觉/CSS/DOM 交互铁律，绝不误删含业务/状态/校验/IPC 逻辑的铁律
+    pure_css_dom_cues = (
+        "css", "max-width", ":hover", ":focus-within", "行内 style", "内联样式",
+        "opacity", "visibility", "white-space", "flex-shrink", "classname",
+        "样式", "折行", "悬停", "视觉",
+    )
+    logic_keep_cues = (
+        "ipc", "service", "store", "schema", "storage", "api", "校验", "normalize",
+        "validate", "timer", "rollover", "state", "状态机", "持久化", "主进程",
+        "sqlite", "sql", "pytest", "vitest", "typecheck", "duration", "breakconfig",
+        "任务更新", "计时", "载荷", "payload",
+    )
     kept: list[str] = []
     for item in lessons:
         low = item.lower()
-        if has_py and not has_fe:
-            if any(c in low for c in fe_only_cues) and not any(c in low for c in be_only_cues):
-                continue
-        elif has_fe and not has_py:
-            if any(c in low for c in be_only_cues) and not any(c in low for c in fe_only_cues):
+        if has_py != has_fe:
+            if has_py and not has_fe:
+                if any(c in low for c in fe_only_cues) and not any(c in low for c in be_only_cues):
+                    continue
+            elif has_fe and not has_py:
+                if any(c in low for c in be_only_cues) and not any(c in low for c in fe_only_cues):
+                    continue
+        if files and not has_ui_style:
+            if any(c in low for c in pure_css_dom_cues) and not any(c in low for c in logic_keep_cues):
                 continue
         kept.append(item)
     return kept
@@ -3451,8 +3656,10 @@ def log_event(root: Path, event: dict[str, Any]) -> None:
         event["token_source"] = calc["token_source"]
         event["cost_cny"] = calc["cost_cny"]
         event["billing"] = calc["billing"]
-    with hist.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+    hist.parent.mkdir(parents=True, exist_ok=True)
+    with _STATE_LOCK:
+        with hist.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(event, ensure_ascii=False) + "\n")
 
 
 def update_live_state(root: Path, **fields: Any) -> None:
@@ -3468,10 +3675,8 @@ def update_live_state(root: Path, **fields: Any) -> None:
     cur.update(fields)
     cur["updated_at"] = time.time()
     cur["pid"] = os.getpid()
-    tmp = live_file.with_suffix(".json.tmp")
     try:
-        tmp.write_text(json.dumps(cur, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(live_file)
+        _atomic_write_text(live_file, json.dumps(cur, ensure_ascii=False))
     except Exception:
         pass
 
@@ -3479,7 +3684,7 @@ def update_live_state(root: Path, **fields: Any) -> None:
 def clear_live_state(root: Path) -> None:
     live_file = ai_paths(root)["live"]
     try:
-        live_file.write_text(json.dumps({"status": "idle", "updated_at": time.time()}), encoding="utf-8")
+        _atomic_write_text(live_file, json.dumps({"status": "idle", "updated_at": time.time()}))
     except Exception:
         pass
 
@@ -3748,7 +3953,7 @@ def _build_resume_cmd_and_prompt(
     """针对不同 CLI 构造断点续接命令：kimi 用 -r session，agy 用 -c，deepseek/通用用工作区+步骤快照续接"""
     bin_name = Path(cmd_template[0]).name.lower()
     stall_hint = (
-        "（警告：上一轮因单条命令连续无输出卡死被中止——常见于后台启动/重启服务如 ComfyUI/uvicorn/vite 未重定向 "
+        "（警告：上一轮因单条命令连续无输出卡死被中止——常见于后台启动/重启服务如 uvicorn/vite/node server 未重定向 "
         "`</dev/null >/tmp/svc.log 2>&1 &` 导致管道永不关闭！请务必重定向全部 I/O 句柄，严禁原样重跑卡死命令！）"
         if stall_timed_out
         else ""
@@ -3862,9 +4067,10 @@ def command_display_name(cmd_template: list[str], cfg: dict[str, Any], role: str
     """显示真实推理引擎与模型，不能根据 DeepSeek CLI 包装器误报为云端 DeepSeek。"""
     if not cmd_template:
         return "未配置"
+    is_local = is_local_l3_cmd(cmd_template)
     role_key = _role_key_from_label(role)
     role_models = cfg.get("role_models") or {}
-    model = str(role_models.get(role_key, "") or "").strip()
+    model = str((role_models.get("l3_local") if is_local else "") or role_models.get(role_key, "") or "").strip()
     for idx, token in enumerate(cmd_template):
         if token in ("--model", "-m") and idx + 1 < len(cmd_template):
             model = str(cmd_template[idx + 1]).strip()
@@ -3872,22 +4078,118 @@ def command_display_name(cmd_template: list[str], cfg: dict[str, Any], role: str
         if str(token).startswith("--model="):
             model = str(token).split("=", 1)[1].strip()
             break
-    engine = "ollama" if is_local_l3_cmd(cmd_template) else Path(cmd_template[0]).name.lower()
+    engine = "ollama" if is_local else Path(cmd_template[0]).name.lower()
     return f"{engine} · {model}" if model else engine
 
 
+def _append_file_content(fp: Path, content: str) -> None:
+    """分段追加写入文件内容：若原文件非空且末尾无换行、且新内容不以换行开头，自动补 1 个换行符避免两行粘连成语法错误。"""
+    prefix = ""
+    if content and fp.is_file() and fp.stat().st_size > 0 and not content.startswith(("\n", "\r")):
+        try:
+            with fp.open("rb") as rf:
+                rf.seek(-1, os.SEEK_END)
+                if rf.read(1) not in (b"\n", b"\r"):
+                    prefix = "\n"
+        except OSError:
+            pass
+    with fp.open("a", encoding="utf-8") as wf:
+        if prefix:
+            wf.write(prefix)
+        wf.write(content)
+
+
+def _resolve_safe_workspace_path(
+    cwd_res: Path,
+    raw_rel: str,
+    task_id: str,
+    *,
+    allow_failure_log: bool = False,
+) -> tuple[Path, str]:
+    """云端 DeepSeek 与本地 Ollama 共用的工作区路径安全校验：禁止越出工作区与随意读写 .ai/ 目录。"""
+    raw_clean = str(raw_rel or "").strip()
+    if not raw_clean:
+        raise ValueError("path 不能为空")
+    cand = Path(raw_clean)
+    p = cand.resolve() if cand.is_absolute() else (cwd_res / raw_clean).resolve()
+    if p != cwd_res and cwd_res not in p.parents:
+        raise ValueError(f"禁止越出当前工作区：{raw_rel}")
+    rel = p.relative_to(cwd_res).as_posix() if p != cwd_res else "."
+    parts = Path(rel).parts
+    if ".ai" in parts:
+        is_task_failure = (
+            allow_failure_log
+            and len(parts) == 5
+            and parts[0] == ".ai"
+            and parts[1] == "tasks"
+            and parts[2] == _safe_task_id(task_id)
+            and parts[3] == "failures"
+            and p.suffix == ".log"
+        )
+        if not is_task_failure:
+            raise ValueError("禁止读写 .ai/ 目录（仅允许读取本轮报错指定的 failures/*.log）")
+    return p, rel
+
+
+def _check_workspace_write_allowed(
+    rel: str,
+    allowed_files: Optional[list[str]],
+    enforce_whitelist: bool,
+) -> Optional[str]:
+    """云端 DeepSeek 与本地 Ollama 共用的实时写盘白名单拦截。"""
+    if enforce_whitelist and allowed_files and not is_allowed_file(rel, allowed_files):
+        return (
+            f"ERROR: 越界禁止修改 `{rel}`！本任务白名单仅允许修改：{allowed_files}。"
+            "该文件通常归属其他/下游任务，请勿修改，也不要反复 grep/尝试编辑该文件；"
+            "若验收命令因该文件报错且无法在白名单内解决，请直接停止调工具并回复 `BLOCKED_OUT_OF_SCOPE: <根因与该文件路径>`。"
+        )
+    return None
+
+
+def _exec_workspace_shell_tool(
+    cwd_res: Path,
+    cmd_s: str,
+    *,
+    timeout_s: int = 120,
+    max_output_chars: int = 3600,
+) -> str:
+    """云端 DeepSeek 与本地 Ollama 共用的 run_shell 执行器：
+    - 统一自动增量收窄全仓 lint（eslint ./ruff check . -> 仅查本次改动文件）；
+    - 统一独立进程组防挂死与超时整树清理；
+    - 统一去除 ANSI 颜色码并头尾智能截断输出。"""
+    clean_cmd = str(cmd_s or "").strip()
+    if not clean_cmd:
+        return "ERROR: command 不能为空"
+    t_lim = min(180, max(10, int(timeout_s or 120)))
+    eff_cmd = clean_cmd
+    scoped_note = ""
+    try:
+        cur_changed = get_changed_files(cwd_res)
+        eff_cmd, was_scoped, _ = _scope_verify_cmd_lint_parts(cwd_res, clean_cmd, cur_changed)
+        if was_scoped:
+            scoped_note = "[增量 Lint] 仅检查本次改动文件，已忽略仓库既有历史文件报错。\n"
+    except Exception:
+        eff_cmd = clean_cmd
+    rc, r_out, r_err, did_timeout = _run_shell_with_pgkill(eff_cmd, cwd_res, t_lim)
+    combined = strip_ansi(((r_out or "") + ("\n" + r_err if r_err else "")).strip())
+    if did_timeout:
+        return f"ERROR: command timed out ({t_lim}s, 已清理子进程组)\n{_truncate_tool_output(combined, max_chars=2000)}"
+    return f"{scoped_note}exit={rc}\n{_truncate_tool_output(combined, max_chars=max_output_chars)}"
+
+
 def _extract_ollama_tool_calls(msg: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
-    """同时兼容 OpenAI 原生 tool_calls 与本地模型（如 qwen2.5-coder）常泄漏的文本 JSON 工具调用块。"""
+    """同时兼容 OpenAI 原生 tool_calls 与本地模型（如 qwen2.5-coder）常泄漏的文本 JSON 工具调用块。
+    解析失败/超长截断时绝不静默变成 `{}`，而是通过 `__parse_error__` 把精准恢复指导回喂模型。"""
     calls: list[tuple[str, str, dict[str, Any]]] = []
     for idx, tc in enumerate(msg.get("tool_calls") or []):
         fn = tc.get("function") or {}
         name = str(fn.get("name") or "").strip()
-        raw_args = fn.get("arguments") or "{}"
-        try:
-            args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
-        except Exception:
-            args = {}
+        raw_args = fn.get("arguments")
+        if raw_args is None or raw_args == "":
+            raw_args = "{}"
+        parsed_args, parse_err = _parse_tool_call_arguments(name or "tool", raw_args)
         if name:
+            args = parsed_args if parsed_args is not None else {"__parse_error__": parse_err}
             calls.append((str(tc.get("id") or f"call_{idx}"), name, args))
     if calls:
         return calls
@@ -3995,6 +4297,7 @@ def _ollama_coding_agent(
     max_steps: int,
     state_root: Path,
     active_model: str,
+    allowed_files: Optional[list[str]] = None,
 ) -> tuple[int, str, str]:
     """内置轻量本地 Ollama 工具调用引擎：兼容原生 tool_calls 与文本 JSON 工具块，彻底解决 deepseek-cli 驱动 qwen2.5-coder 4.5秒空退问题。"""
     import urllib.request
@@ -4023,66 +4326,68 @@ def _ollama_coding_agent(
     tools = [
         {"type": "function", "function": {"name": "grep_search", "description": "Search text/regex in repo using grep -rn", "parameters": {"type": "object", "properties": {"pattern": {"type": "string"}, "path": {"type": "string"}}, "required": ["pattern"]}}},
         {"type": "function", "function": {"name": "read_file", "description": "Read a file slice by 1-based line numbers", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "start_line": {"type": "integer"}, "end_line": {"type": "integer"}}, "required": ["path"]}}},
-        {"type": "function", "function": {"name": "write_file", "description": "Create or overwrite a file with full content", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}}},
+        {"type": "function", "function": {"name": "write_file", "description": "Create/overwrite a file, or append to it when append=true (use append=true for large files >250 lines)", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}, "append": {"type": "boolean"}}, "required": ["path", "content"]}}},
         {"type": "function", "function": {"name": "edit_file", "description": "Replace exact target text in an existing file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "target": {"type": "string"}, "replacement": {"type": "string"}}, "required": ["path", "target", "replacement"]}}},
         {"type": "function", "function": {"name": "run_shell", "description": "Run a shell command in the project workspace", "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}},
     ]
 
-    def _safe_path(rel: str, allow_failure_log: bool = False) -> Path:
-        p = (cwd / rel).resolve()
-        if cwd.resolve() not in p.parents and p != cwd.resolve():
-            raise ValueError(f"禁止越出工作区：{rel}")
-        parts = Path(rel).parts
-        if ".ai" in parts:
-            is_task_failure = (
-                allow_failure_log
-                and len(parts) == 5
-                and parts[0] == ".ai"
-                and parts[1] == "tasks"
-                and parts[2] == _safe_task_id(task_id)
-                and parts[3] == "failures"
-                and p.suffix == ".log"
-            )
-            if not is_task_failure:
-                raise ValueError("禁止读写 .ai/ 目录（仅允许读取本轮明确提供的失败日志）")
-        return p
+    enforce_whitelist = bool(
+        allowed_files
+        and not any(str(p).strip() in ("*", "**", "**/*") for p in allowed_files)
+    )
+    cwd_res = cwd.resolve()
+
+    def _safe_path(rel: str, allow_failure_log: bool = False) -> tuple[Path, str]:
+        return _resolve_safe_workspace_path(cwd_res, rel, task_id, allow_failure_log=allow_failure_log)
+
+    def _check_write_allowed(rel: str) -> Optional[str]:
+        return _check_workspace_write_allowed(rel, allowed_files, enforce_whitelist)
 
     def _exec_tool(name: str, args: dict[str, Any]) -> str:
         try:
             if name == "grep_search":
                 pat = str(args.get("pattern") or "")
-                sub = str(args.get("path") or ".")
-                r = subprocess.run(["grep", "-rn", "--exclude-dir=.git", "--exclude-dir=node_modules", "--exclude-dir=.venv", "--exclude-dir=.ai", pat, sub], cwd=cwd, capture_output=True, text=True, timeout=20)
+                sub = str(args.get("path") or ".").strip() or "."
+                _, sub_rel = _safe_path(sub, allow_failure_log=True)
+                r = subprocess.run(["grep", "-rn", "--exclude-dir=.git", "--exclude-dir=node_modules", "--exclude-dir=.venv", "--exclude-dir=.ai", pat, sub_rel], cwd=cwd, capture_output=True, text=True, timeout=20)
                 lines = (r.stdout or "").splitlines()[:60]
                 return "\n".join(lines) or "(no matches)"
             if name == "read_file":
-                fp = _safe_path(str(args.get("path") or ""), allow_failure_log=True)
+                fp, rel = _safe_path(str(args.get("path") or ""), allow_failure_log=True)
                 if not fp.is_file():
-                    return f"ERROR: file not found: {args.get('path')}"
+                    return f"ERROR: file not found: {rel}"
                 all_lines = fp.read_text(encoding="utf-8", errors="replace").splitlines()
                 s = max(1, int(args.get("start_line") or 1))
                 e = min(len(all_lines), int(args.get("end_line") or (s + 120)))
                 return "\n".join(f"{i}: {all_lines[i-1]}" for i in range(s, e + 1))[:8000]
             if name == "write_file":
-                fp = _safe_path(str(args.get("path") or ""))
+                fp, rel = _safe_path(str(args.get("path") or ""))
+                denied = _check_write_allowed(rel)
+                if denied:
+                    return denied
                 fp.parent.mkdir(parents=True, exist_ok=True)
-                fp.write_text(str(args.get("content") or ""), encoding="utf-8")
-                return f"OK: wrote {args.get('path')} ({fp.stat().st_size} bytes)"
+                content_str = str(args.get("content") or "")
+                if bool(args.get("append")):
+                    _append_file_content(fp, content_str)
+                    return f"OK: appended to {rel} (+{len(content_str.splitlines())} lines, total {fp.stat().st_size} bytes)"
+                fp.write_text(content_str, encoding="utf-8")
+                return f"OK: wrote {rel} ({fp.stat().st_size} bytes)"
             if name == "edit_file":
-                fp = _safe_path(str(args.get("path") or ""))
+                fp, rel = _safe_path(str(args.get("path") or ""))
+                denied = _check_write_allowed(rel)
+                if denied:
+                    return denied
                 if not fp.is_file():
-                    return f"ERROR: file not found: {args.get('path')}"
+                    return f"ERROR: file not found: {rel}"
                 txt = fp.read_text(encoding="utf-8", errors="replace")
-                tgt = str(args.get("target") or "")
-                rep = str(args.get("replacement") or "")
+                tgt = str(args.get("target") or args.get("old_str") or "")
+                rep = str(args.get("replacement") if args.get("replacement") is not None else (args.get("new_str") or ""))
                 if not tgt or tgt not in txt:
                     return "ERROR: target text not found in file; use read_file first"
                 fp.write_text(txt.replace(tgt, rep, 1), encoding="utf-8")
-                return f"OK: edited {args.get('path')}"
+                return f"OK: edited {rel}"
             if name == "run_shell":
-                cmd_s = str(args.get("command") or "")
-                r = subprocess.run(cmd_s, cwd=cwd, shell=True, capture_output=True, text=True, timeout=120)
-                return f"exit={r.returncode}\n{(r.stdout + r.stderr)[-4000:]}"
+                return _exec_workspace_shell_tool(cwd_res, str(args.get("command") or ""), timeout_s=120, max_output_chars=3800)
             return f"ERROR: unknown tool {name}"
         except Exception as exc:
             return f"ERROR: {exc}"
@@ -4113,6 +4418,11 @@ def _ollama_coding_agent(
     total_output_chars = 0
     prompt_tokens = 0
     output_tokens = 0
+    completed_normally = False
+    consec_failed_edits = 0
+    last_call_sig = ""
+    repeat_call_count = 0
+    loop_stopped = False
 
     for step in range(1, steps_limit + 1):
         update_live_state(state_root, role=role, binary=f"ollama · {model}", detail=f"step {step}/{steps_limit} · 等待本地模型响应")
@@ -4206,19 +4516,39 @@ def _ollama_coding_agent(
             # 结束前自动自检一次（0 额外 Token 通过；失败则把真实报错回喂模型原地修好，杜绝带着语法错误重复提交）
             if not verify_nudge_used and not ran_shell and task_verify_cmd and get_changed_files(cwd):
                 verify_nudge_used = True
-                vr = subprocess.run(task_verify_cmd, cwd=cwd, shell=True, capture_output=True, text=True, timeout=120)
-                if vr.returncode != 0:
-                    err_tail = trim_failure_log(vr.stdout, vr.stderr, 1600)
+                eff_vcmd = task_verify_cmd
+                try:
+                    eff_vcmd, _, _ = _scope_verify_cmd_lint_parts(cwd, task_verify_cmd, get_changed_files(cwd))
+                except Exception:
+                    eff_vcmd = task_verify_cmd
+                vrc, vout, verr, vtimed = _run_shell_with_pgkill(eff_vcmd, cwd=cwd, timeout_s=120)
+                if vtimed or vrc != 0:
+                    err_tail = "命令执行超时 (120s)\n" + trim_failure_log(vout, verr, 1400) if vtimed else trim_failure_log(vout, verr, 1600)
                     messages.append({"role": "assistant", "content": last_text})
-                    messages.append({"role": "user", "content": f"【结束前自动验证失败】`{task_verify_cmd}` 未通过：\n{err_tail}\n请立刻定位报错行号修复，修完再运行验证确保全绿！"})
+                    messages.append({"role": "user", "content": f"【结束前自动验证失败】`{eff_vcmd}` 未通过：\n{err_tail}\n请立刻定位报错行号修复，修完再运行验证确保全绿！"})
                     continue
+            completed_normally = True
             break
 
         messages.append({"role": "assistant", "content": msg.get("content") or "", **({"tool_calls": msg["tool_calls"]} if msg.get("tool_calls") else {})})
         for call_id, tname, targs in tool_calls:
             if tname == "run_shell":
                 ran_shell = True
-            obs = _exec_tool(tname, targs)
+            if isinstance(targs, dict) and targs.get("__parse_error__"):
+                obs = str(targs["__parse_error__"])
+            else:
+                obs = _exec_tool(tname, targs)
+            if tname in ("edit_file", "write_file"):
+                if obs.startswith("ERROR:"):
+                    consec_failed_edits += 1
+                else:
+                    consec_failed_edits = 0
+            sig_now = f"{tname}:{json.dumps(targs, ensure_ascii=False, sort_keys=True)[:240]}"
+            if sig_now == last_call_sig:
+                repeat_call_count += 1
+            else:
+                last_call_sig = sig_now
+                repeat_call_count = 1
             with _STATE_LOCK:
                 with log_file.open("a", encoding="utf-8") as lf:
                     lf.write(f"[{role}:OBS {tname}] {obs[:300]}\n")
@@ -4226,11 +4556,18 @@ def _ollama_coding_agent(
                 messages.append({"role": "tool", "tool_call_id": call_id, "content": obs})
             else:
                 messages.append({"role": "user", "content": f"[工具 {tname} 返回结果]\n{obs}"})
+        if repeat_call_count >= 4 or consec_failed_edits >= 6:
+            loop_stopped = True
+            last_text = (last_text + "\n[Guard Summary] 本地模型连续重复失败调用，已提前截停避免空烧步数。").strip()
+            break
 
     dur = round(time.monotonic() - t0, 2)
-    print(f"  ✓ [{role} | ollama:{model}] ({task_id}) 结束 ({dur}s)", flush=True)
-    log_event(state_root, {"role": role, "task_id": task_id, "model": f"ollama · {model}", "code": 0, "duration_s": dur, "prompt_chars": total_prompt_chars, "output_chars": total_output_chars, "prompt_tokens": prompt_tokens, "output_tokens": output_tokens})
-    return 0, last_text, ""
+    exit_code = 0 if completed_normally else 125
+    err_out = "" if completed_normally else ("max steps reached" if not loop_stopped else "max steps reached (repeated tool loop)")
+    status_icon = "✓" if exit_code == 0 else "⚠"
+    print(f"  {status_icon} [{role} | ollama:{model}] ({task_id}) 结束 ({dur}s, exit={exit_code})", flush=True)
+    log_event(state_root, {"role": role, "task_id": task_id, "model": f"ollama · {model}", "code": exit_code, "duration_s": dur, "prompt_chars": total_prompt_chars, "output_chars": total_output_chars, "prompt_tokens": prompt_tokens, "output_tokens": output_tokens})
+    return exit_code, last_text, err_out
 
 
 def _truncate_tool_output(text: str, max_chars: int = 3600) -> str:
@@ -4430,6 +4767,191 @@ def _normalize_shell_skeleton(cmd: str) -> str:
     return s[:600]
 
 
+_INLINE_DEBUG_SHELL_RE = re.compile(
+    r"(?:^|[;&|]\s*)(?:"
+    r"(?:npx\s+)?(?:tsx|ts-node|node|bun)\s+(?:-e|--eval|-p)\b"
+    r"|(?:python3?|py)\s+-c\b"
+    r"|(?:python3?|py|node|tsx)\s+-\s*<<"
+    r"|cat\s*>\s*/tmp/\S+\s*<<"
+    r"|deno\s+eval\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _is_inline_debug_shell(cmd: str) -> bool:
+    """识别临时内联脚本调试命令（如 `npx tsx -e ...` / `node -e ...` / `python -c ...` / `cat > /tmp/dbg.mjs <<EOF`）。
+    与正式测试命令（vitest/pytest/typecheck/build）严格区分，避免误伤正常验证。
+    """
+    return bool(_INLINE_DEBUG_SHELL_RE.search((cmd or "").strip()))
+
+
+def _format_near_match_snippet(file_lines: list[str], hit_idx: int, radius: int = 5, max_chars: int = 900) -> str:
+    """返回失配行前后 ±radius 行原文，帮助 L3 下一步直接一次改准，避免盲猜重试。"""
+    s = max(0, hit_idx - radius)
+    e = min(len(file_lines), hit_idx + radius + 1)
+    snippet = "\n".join(f"L{i + 1}: {file_lines[i].rstrip(chr(10)).rstrip(chr(13))}" for i in range(s, e))
+    if len(snippet) > max_chars:
+        snippet = snippet[:max_chars] + "\n..."
+    return snippet
+
+
+def _locate_edit_span(txt: str, file_lines: list[str], line_offsets: list[int], norm_file: list[str], rel: str, old_s: str) -> tuple[str, Optional[tuple[int, int]], str]:
+    """在原文中唯一定位 old_s 的字符区间 (start, end)。返回 (status, span, info)。"""
+    cnt = txt.count(old_s)
+    if cnt == 1:
+        idx = txt.index(old_s)
+        return "ok", (idx, idx + len(old_s)), "exact"
+    if cnt > 1:
+        hits = []
+        pos = 0
+        while len(hits) < 6:
+            p_idx = txt.find(old_s, pos)
+            if p_idx < 0:
+                break
+            hits.append(f"L{txt[:p_idx].count(chr(10)) + 1}")
+            pos = p_idx + max(1, len(old_s))
+        return "ambiguous", None, f"old_str 在 {rel} 中匹配到 {cnt} 处（{', '.join(hits)}），请补充前后 2 行上下文使其唯一。"
+
+    # 兜底：行尾空白归一化唯一匹配（严防行尾多空格导致编辑失败重试）
+    tgt_lines = old_s.splitlines()
+    if tgt_lines:
+        norm_tgt = [x.rstrip() for x in tgt_lines]
+        win = len(norm_tgt)
+        matched_starts = [
+            i for i in range(0, len(norm_file) - win + 1)
+            if norm_file[i : i + win] == norm_tgt
+        ]
+        if len(matched_starts) == 1:
+            st = matched_starts[0]
+            c_start = line_offsets[st]
+            c_end = line_offsets[st + win]
+            return "ok", (c_start, c_end), "ws_norm"
+        # 给出第一非空行的近似行号 + ±5 行真实原文，方便 AI 1 步修正
+        first_key = next((x.strip() for x in tgt_lines if len(x.strip()) >= 6), "")
+        if not first_key:
+            first_key = max((x.strip() for x in tgt_lines), key=len, default="")
+            if len(first_key) < 4:
+                first_key = ""
+        if first_key:
+            near_idxs = [i for i, ln in enumerate(file_lines) if first_key in ln][:4]
+            if near_idxs:
+                near = [f"L{i + 1}" for i in near_idxs]
+                snippet = _format_near_match_snippet(file_lines, near_idxs[0], radius=5)
+                return (
+                    "not_found",
+                    None,
+                    f"old_str 未精确匹配 {rel}；最接近片段出现在 {', '.join(near)}，首处周边原文如下（请核对后直接修改）：\n{snippet}",
+                )
+    return "not_found", None, f"old_str 未在 {rel} 中找到，请先用 read_file 确认准确内容。"
+
+
+def _apply_edit_file_ops(fp: Path, rel: str, args: dict[str, Any]) -> tuple[bool, str]:
+    """对允许修改的文件执行单处或原子多处 edit_file（全量预检、任一失配则整批不落盘）。"""
+    if not fp.is_file():
+        return False, f"ERROR: file not found: {rel}（新建文件请用 write_file）"
+
+    raw_edits = args.get("edits")
+    ops: list[tuple[str, str]] = []
+    if isinstance(raw_edits, list) and len(raw_edits) > 0:
+        for idx, item in enumerate(raw_edits, 1):
+            if not isinstance(item, dict):
+                return False, f"ERROR: edits[{idx}] 必须是包含 old_str/new_str 的对象（文件未改动）。"
+            o_s = str(item.get("old_str") or "")
+            n_s = str(item.get("new_str") if item.get("new_str") is not None else "")
+            if not o_s:
+                return False, f"ERROR: edits[{idx}].old_str 不能为空（文件未改动）。"
+            ops.append((o_s, n_s))
+    else:
+        o_s = str(args.get("old_str") or "")
+        n_s = str(args.get("new_str") if args.get("new_str") is not None else "")
+        if not o_s:
+            return False, "ERROR: old_str 不能为空（或传入非空 edits 数组）"
+        ops.append((o_s, n_s))
+
+    txt = fp.read_text(encoding="utf-8", errors="replace")
+    file_lines = txt.splitlines(keepends=True)
+    line_offsets: list[int] = [0]
+    acc = 0
+    for ln in file_lines:
+        acc += len(ln)
+        line_offsets.append(acc)
+    norm_file = [x.rstrip("\r\n").rstrip() for x in file_lines]
+
+    resolved: list[tuple[int, int, str, int, str]] = []  # (start, end, replacement, op_idx, mode)
+    errors: list[str] = []
+    for idx, (o_s, n_s) in enumerate(ops, 1):
+        if o_s == n_s:
+            errors.append(f"#{idx}: old_str 与 new_str 完全相同，未产生任何改动。")
+            continue
+        status, span, info = _locate_edit_span(txt, file_lines, line_offsets, norm_file, rel, o_s)
+        if status != "ok" or span is None:
+            prefix = f"edits[{idx}] " if len(ops) > 1 else ""
+            errors.append(f"{prefix}{info}")
+            continue
+        c_start, c_end = span
+        repl = n_s
+        if info == "ws_norm" and c_end > c_start and txt[c_end - 1] == "\n" and not repl.endswith("\n"):
+            repl = repl + "\n"
+        resolved.append((c_start, c_end, repl, idx, info))
+
+    if errors:
+        hdr = "ERROR: 批量编辑预检失败（文件未改动）：\n" if len(ops) > 1 else "ERROR: "
+        return False, hdr + "\n".join(errors)
+
+    # 检测多处编辑区间是否重叠（严防重叠改坏文件）
+    resolved_sorted = sorted(resolved, key=lambda x: (x[0], x[1]))
+    for prev, cur in zip(resolved_sorted, resolved_sorted[1:]):
+        if prev[1] > cur[0]:
+            return False, f"ERROR: edits[{prev[3]}] 与 edits[{cur[3]}] 的修改区域重叠，请合并为同一条编辑后重试（文件未改动）。"
+
+    updated = txt
+    changed_ranges: list[str] = []
+    for c_start, c_end, repl, _idx, mode in reversed(resolved_sorted):
+        start_ln = txt[:c_start].count("\n") + 1
+        end_ln = start_ln + repl.rstrip("\n").count("\n")
+        suffix = "(ws-norm)" if mode == "ws_norm" else ""
+        changed_ranges.append(f"L{start_ln}-L{end_ln}{suffix}")
+        updated = updated[:c_start] + repl + updated[c_end:]
+
+    changed_ranges.reverse()
+    fp.write_text(updated, encoding="utf-8")
+    total_lines = len(updated.splitlines())
+    if len(resolved_sorted) == 1:
+        return True, f"OK: edited {rel} ({changed_ranges[0]}, total {total_lines} lines)"
+    return True, f"OK: batch-edited {rel} ({len(resolved_sorted)} hunks: {', '.join(changed_ranges[:8])}, total {total_lines} lines)"
+
+
+def _parse_tool_call_arguments(tname: str, raw_args: Any, finish_reason: str = "") -> tuple[Optional[dict[str, Any]], str]:
+    """解析模型返回的工具调用 JSON 参数；绝不静默吞掉 JSONDecodeError 变成 `{}`（防止输出超长截断后谎报 `path 不能为空`）。
+    返回 (parsed_args, error_message)：成功时 error_message 为空串；失败时 parsed_args 为 None 并返回精准可执行的恢复指导。
+    """
+    if isinstance(raw_args, dict):
+        return dict(raw_args), ""
+    raw_str = str(raw_args or "").strip()
+    if not raw_str:
+        return {}, ""
+    try:
+        parsed = json.loads(raw_str)
+        if isinstance(parsed, dict):
+            return parsed, ""
+        return None, f"ERROR: 工具 `{tname}` 参数 JSON 必须是对象，收到 {type(parsed).__name__}，请修正后重试。"
+    except Exception as exc:
+        is_len_cut = (str(finish_reason or "").lower() == "length") or (len(raw_str) >= 6000)
+        if is_len_cut:
+            return (
+                None,
+                f"ERROR: 工具 `{tname}` 参数 JSON 因单次输出超过模型最大长度限制（finish_reason={finish_reason or 'length'}, 约 {len(raw_str)} 字符）被中途截断，未能写入磁盘！"
+                "请严禁再一次性写入整份超长文件，立即改为分段落盘："
+                "第 1 步先用 `write_file(path=..., content=...)` 写入前半段（≤220 行），"
+                "第 2 步起用 `write_file(path=..., content=..., append=true)` 分段追加剩余代码（每段 ≤220 行）！",
+            )
+        return (
+            None,
+            f"ERROR: 工具 `{tname}` 的参数 JSON 语法不合法（{exc}），请检查引号/换行转义后重试；若写入大文件请分 2~3 段用 `write_file(..., append=true)` 写入。",
+        )
+
+
 def _deepseek_coding_agent(
     cmd_template: list[str],
     prompt: str,
@@ -4486,15 +5008,26 @@ def _deepseek_coding_agent(
             "type": "function",
             "function": {
                 "name": "edit_file",
-                "description": "Replace exact unique old_str with new_str in an allowed file.",
+                "description": "Replace exact unique text in an allowed file. Pass old_str+new_str for one edit, OR edits=[{old_str,new_str},...] to atomically apply multiple edits in the same file in one step.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "path": {"type": "string"},
                         "old_str": {"type": "string"},
                         "new_str": {"type": "string"},
+                        "edits": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "old_str": {"type": "string"},
+                                    "new_str": {"type": "string"},
+                                },
+                                "required": ["old_str", "new_str"],
+                            },
+                        },
                     },
-                    "required": ["path", "old_str", "new_str"],
+                    "required": ["path"],
                 },
             },
         },
@@ -4502,12 +5035,13 @@ def _deepseek_coding_agent(
             "type": "function",
             "function": {
                 "name": "write_file",
-                "description": "Create or overwrite an allowed file with full content.",
+                "description": "Create/overwrite an allowed file, or append to its end when append=true. For large new files (>250 lines), write part 1 first and append remaining chunks with append=true to avoid 8K output truncation.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "path": {"type": "string"},
                         "content": {"type": "string"},
+                        "append": {"type": "boolean"},
                     },
                     "required": ["path", "content"],
                 },
@@ -4532,7 +5066,7 @@ def _deepseek_coding_agent(
             "type": "function",
             "function": {
                 "name": "run_shell",
-                "description": "Run a shell command in workspace (use concise output like pytest -q --tb=short).",
+                "description": "Run a shell command in workspace (keep test output concise: pytest -q --tb=short, vitest --reporter=dot).",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -4552,33 +5086,10 @@ def _deepseek_coding_agent(
     cwd_res = cwd.resolve()
 
     def _resolve_workspace_path(raw_rel: str, allow_failure_log: bool = False) -> tuple[Path, str]:
-        raw_clean = str(raw_rel or "").strip()
-        if not raw_clean:
-            raise ValueError("path 不能为空")
-        cand = Path(raw_clean)
-        p = cand.resolve() if cand.is_absolute() else (cwd_res / raw_clean).resolve()
-        if p != cwd_res and cwd_res not in p.parents:
-            raise ValueError(f"禁止越出当前工作区：{raw_rel}")
-        rel = p.relative_to(cwd_res).as_posix() if p != cwd_res else "."
-        parts = Path(rel).parts
-        if ".ai" in parts:
-            is_task_failure = (
-                allow_failure_log
-                and len(parts) == 5
-                and parts[0] == ".ai"
-                and parts[1] == "tasks"
-                and parts[2] == _safe_task_id(task_id)
-                and parts[3] == "failures"
-                and p.suffix == ".log"
-            )
-            if not is_task_failure:
-                raise ValueError("禁止读写 .ai/ 目录（仅允许读取本轮报错指定的 failures/*.log）")
-        return p, rel
+        return _resolve_safe_workspace_path(cwd_res, raw_rel, task_id, allow_failure_log=allow_failure_log)
 
     def _check_write_allowed(rel: str) -> Optional[str]:
-        if enforce_whitelist and allowed_files and not is_allowed_file(rel, allowed_files):
-            return f"ERROR: 越界禁止修改 `{rel}`！本任务白名单仅允许修改：{allowed_files}。请勿修改白名单外文件。"
-        return None
+        return _check_workspace_write_allowed(rel, allowed_files, enforce_whitelist)
 
     edit_count = 0
 
@@ -4607,58 +5118,10 @@ def _deepseek_coding_agent(
                 denied = _check_write_allowed(rel)
                 if denied:
                     return denied
-                if not fp.is_file():
-                    return f"ERROR: file not found: {rel}（新建文件请用 write_file）"
-                old_s = str(args.get("old_str") or "")
-                new_s = str(args.get("new_str") if args.get("new_str") is not None else "")
-                if not old_s:
-                    return "ERROR: old_str 不能为空"
-                txt = fp.read_text(encoding="utf-8", errors="replace")
-                cnt = txt.count(old_s)
-                if cnt == 1:
-                    idx = txt.index(old_s)
-                    start_ln = txt[:idx].count("\n") + 1
-                    updated = txt.replace(old_s, new_s, 1)
-                    fp.write_text(updated, encoding="utf-8")
+                ok_edit, msg_edit = _apply_edit_file_ops(fp, rel, args)
+                if ok_edit:
                     edit_count += 1
-                    end_ln = start_ln + new_s.count("\n")
-                    return f"OK: edited {rel} (L{start_ln}-L{end_ln}, total {len(updated.splitlines())} lines)"
-                if cnt > 1:
-                    hits = []
-                    pos = 0
-                    while len(hits) < 6:
-                        p_idx = txt.find(old_s, pos)
-                        if p_idx < 0:
-                            break
-                        hits.append(f"L{txt[:p_idx].count(chr(10)) + 1}")
-                        pos = p_idx + max(1, len(old_s))
-                    return f"ERROR: old_str 在 {rel} 中匹配到 {cnt} 处（{', '.join(hits)}），请补充前后 2 行上下文使其唯一。"
-                # 兜底：行尾空白归一化唯一匹配（严防行尾多空格导致编辑失败重试）
-                file_lines = txt.splitlines(keepends=True)
-                tgt_lines = old_s.splitlines()
-                if tgt_lines:
-                    norm_tgt = [x.rstrip() for x in tgt_lines]
-                    norm_file = [x.rstrip("\r\n").rstrip() for x in file_lines]
-                    win = len(norm_tgt)
-                    matched_starts = [
-                        i for i in range(0, len(norm_file) - win + 1)
-                        if norm_file[i : i + win] == norm_tgt
-                    ]
-                    if len(matched_starts) == 1:
-                        st = matched_starts[0]
-                        trailing_nl = "\n" if file_lines[st + win - 1].endswith("\n") and not new_s.endswith("\n") else ""
-                        updated_lines = file_lines[:st] + [new_s + trailing_nl] + file_lines[st + win :]
-                        updated = "".join(updated_lines)
-                        fp.write_text(updated, encoding="utf-8")
-                        edit_count += 1
-                        return f"OK: edited {rel} (whitespace-normalized at L{st + 1}, total {len(updated.splitlines())} lines)"
-                    # 给出第一非空行的近似行号线索，方便 AI 1 步修正
-                    first_key = next((x.strip() for x in tgt_lines if len(x.strip()) >= 6), "")
-                    if first_key:
-                        near = [f"L{i + 1}" for i, ln in enumerate(file_lines) if first_key in ln][:4]
-                        if near:
-                            return f"ERROR: old_str 未精确匹配 {rel}；首行片段出现在 {', '.join(near)}，请用 read_file 核对后再 edit_file。"
-                return f"ERROR: old_str 未在 {rel} 中找到，请先用 read_file 确认准确内容。"
+                return msg_edit
 
             if name == "write_file":
                 fp, rel = _resolve_workspace_path(str(args.get("path") or ""))
@@ -4667,6 +5130,11 @@ def _deepseek_coding_agent(
                     return denied
                 content = str(args.get("content") or "")
                 fp.parent.mkdir(parents=True, exist_ok=True)
+                if bool(args.get("append")):
+                    _append_file_content(fp, content)
+                    edit_count += 1
+                    total_lines = len(fp.read_text(encoding="utf-8", errors="replace").splitlines())
+                    return f"OK: appended to {rel} (+{len(content.splitlines())} lines, total {total_lines} lines, {fp.stat().st_size} bytes)"
                 fp.write_text(content, encoding="utf-8")
                 edit_count += 1
                 return f"OK: wrote {rel} ({len(content.splitlines())} lines, {fp.stat().st_size} bytes)"
@@ -4697,15 +5165,8 @@ def _deepseek_coding_agent(
                 return _truncate_tool_output("\n".join(lines[:40]) + extra, max_chars=3200)
 
             if name == "run_shell":
-                cmd_s = str(args.get("command") or "").strip()
-                if not cmd_s:
-                    return "ERROR: command 不能为空"
                 t_lim = min(180, max(10, int(args.get("timeout_s") or 120)))
-                rc, r_out, r_err, did_timeout = _run_shell_with_pgkill(cmd_s, cwd_res, t_lim)
-                combined = ((r_out or "") + ("\n" + r_err if r_err else "")).strip()
-                if did_timeout:
-                    return f"ERROR: command timed out ({t_lim}s, 已清理子进程组)\n{_truncate_tool_output(combined, max_chars=2000)}"
-                return f"exit={rc}\n{_truncate_tool_output(combined, max_chars=3600)}"
+                return _exec_workspace_shell_tool(cwd_res, str(args.get("command") or ""), timeout_s=t_lim, max_output_chars=3600)
 
             return f"ERROR: unknown tool {name}"
         except subprocess.TimeoutExpired:
@@ -4714,13 +5175,12 @@ def _deepseek_coding_agent(
             return f"ERROR: {exc}"
 
     sys_prompt = (
-        "你是高效严谨的软件工程师。请通过工具精准查看和修改白名单文件、运行目标测试确认通过后简明总结。"
-        "严禁修改白名单外文件；严禁重复执行完全相同的命令或重复读取同一段代码；edit_file 尽量一次完成同文件相邻改动；"
-        "运行 pytest 等测试时务必使用 `-q --tb=short` 保持输出精简。\n"
-        "两条重要提前收口规则（避免盲目空转）：\n"
-        "1. 若本任务属于核查/清理/回归类，且你经实测确认当前代码与验收命令均已 100% 满足、确实零缺口，请直接停止调工具并输出核查结论（注明 `NO_CHANGES_NEEDED`）。\n"
-        "2. 若你运行验收命令发现失败根因完全位于白名单 `files` 之外（例如属于尚未执行的下游任务的文件/测试，或 `verify_cmd` 扫到了其他任务的集成测试），"
-        "严禁继续翻 `git log`/`git show` 空转！请立即停止调用工具，直接输出 `BLOCKED_OUT_OF_SCOPE: <一句话根因 + 具体冲突文件路径>`，系统会自动交由协调层调整任务编排。"
+        "你是高效严谨的软件工程师。请优先使用内置工具完成开发与自测：\n"
+        "- `read_file` 单次上限 260 行（大文件按行号分段读取），`search_text` 快速定位符号；\n"
+        "- `edit_file` 修改同文件多处时优先传 `edits` 数组 1 步原子完成；新建超过 250 行的大文件时，用 `write_file` 分 2 段写入（第 2 段传 `append: true`），避免单次输出超 8K 截断；\n"
+        "- `run_shell` 运行测试保持精简输出（pytest 用 `-q --tb=short`，vitest 用 `--reporter=dot`）；\n"
+        "- 严禁修改白名单外文件或重复执行相同只读命令；若核查确认零缺口直接停工具回复 `NO_CHANGES_NEEDED`；"
+        "若失败根因完全在白名单外，立即停工具回复 `BLOCKED_OUT_OF_SCOPE: <一句话根因 + 具体冲突文件路径>`。"
     )
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": sys_prompt},
@@ -4739,6 +5199,9 @@ def _deepseek_coding_agent(
     seen_shell_skeletons: dict[str, int] = {}
     repeat_block_count = 0
     no_edit_shell_steps = 0
+    inline_debug_streak = 0
+    post_edit_shell_streak = 0
+    consecutive_failed_edits = 0
     ws_epoch = 0
     init_ws_fp = _workspace_content_fingerprint(cwd_res)
     prev_ws_fp = init_ws_fp
@@ -4800,7 +5263,8 @@ def _deepseek_coding_agent(
             "tool_choice": "auto",
         }
         if "reasoner" not in model.lower():
-            # 正常低温度 0.2 保持精准；一旦触发复读拦截临时抬高温度 0.45 强行打破贪心复读死循环
+            # 显式给满 8192 输出上限（防止中转站默认 4096 截断大文件 write_file）；正常低温度 0.2，触发复读时抬高到 0.45
+            body["max_tokens"] = 8192
             body["temperature"] = 0.45 if repeat_block_count > 0 else 0.2
         payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
 
@@ -4875,7 +5339,9 @@ def _deepseek_coding_agent(
         acc_cache_miss += miss
         acc_output_tokens += pout
 
-        msg = ((resp_data.get("choices") or [{}])[0]).get("message") or {}
+        choice0 = (resp_data.get("choices") or [{}])[0]
+        finish_reason = str(choice0.get("finish_reason") or "")
+        msg = choice0.get("message") or {}
         content_txt = str(msg.get("content") or "")
         t_calls = msg.get("tool_calls") or []
 
@@ -4902,15 +5368,28 @@ def _deepseek_coding_agent(
 
         stopped_by_guard = False
         step_called_shell = False
+        step_called_inline_debug = False
+        step_edited_any = False
         for tc_idx, tc in enumerate(t_calls):
             fn = tc.get("function") or {}
             tname = str(fn.get("name") or "").strip()
             tc_id = str(tc.get("id") or f"call_{step}_{tc_idx}")
             raw_args = fn.get("arguments") or "{}"
-            try:
-                parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
-            except Exception:
-                parsed_args = {}
+            parsed_args, parse_err = _parse_tool_call_arguments(tname, raw_args, finish_reason=finish_reason)
+            if parse_err or parsed_args is None:
+                obs = parse_err or f"ERROR: 工具 `{tname}` 参数解析失败。"
+                if tname in ("edit_file", "write_file"):
+                    consecutive_failed_edits += 1
+                messages.append({"role": "tool", "tool_call_id": tc_id, "content": obs})
+                step_line = f"[Worker step {step}] ParseError: {tname} -> {obs.splitlines()[0][:150]}"
+                _append_log(step_line)
+                update_live_state(
+                    state_root,
+                    last_activity_at=time.time(),
+                    elapsed_s=round(time.monotonic() - t0, 1),
+                    last_line=step_line[:160],
+                )
+                continue
 
             norm_sig = ""
             is_repeat_blocked = False
@@ -4929,7 +5408,10 @@ def _deepseek_coding_agent(
                     )
                 elif tname == "run_shell":
                     step_called_shell = True
-                    skel = _normalize_shell_skeleton(str(parsed_args.get("command") or ""))
+                    cmd_raw = str(parsed_args.get("command") or "")
+                    if _is_inline_debug_shell(cmd_raw):
+                        step_called_inline_debug = True
+                    skel = _normalize_shell_skeleton(cmd_raw)
                     if skel:
                         skel_key = f"{ws_epoch}:{skel}"
                         skel_cnt = seen_shell_skeletons.get(skel_key, 0) + 1
@@ -4946,28 +5428,57 @@ def _deepseek_coding_agent(
                 before_edits = edit_count
                 obs = _exec_tool(tname, parsed_args)
                 if edit_count > before_edits:
+                    step_edited_any = True
                     ws_epoch += 1
                     repeat_block_count = 0
                     no_edit_shell_steps = 0
+                    inline_debug_streak = 0
+                    post_edit_shell_streak = 0
+                    consecutive_failed_edits = 0
                     prev_ws_fp = _workspace_content_fingerprint(cwd_res)
+                elif tname in ("edit_file", "write_file") and obs.startswith("ERROR:"):
+                    consecutive_failed_edits += 1
+                    if consecutive_failed_edits == 3:
+                        obs += (
+                            "\n\n[系统提醒] 你已连续 3 次文件编辑失败！严禁继续盲猜 `old_str`："
+                            "请先用 `read_file` 核对最新准确行号，或用 `write_file` 一次性完整写入目标白名单文件；"
+                            "若是越界文件则请立即放弃该文件，必要时输出 `BLOCKED_OUT_OF_SCOPE: <根因与冲突文件>`。"
+                        )
                 elif tname == "run_shell":
                     cur_ws_fp = _workspace_content_fingerprint(cwd_res)
                     if cur_ws_fp != prev_ws_fp:
                         prev_ws_fp = cur_ws_fp
+                        step_edited_any = True
                         ws_epoch += 1
                         edit_count += 1
                         repeat_block_count = 0
                         no_edit_shell_steps = 0
+                        inline_debug_streak = 0
+                        post_edit_shell_streak = 0
+                        consecutive_failed_edits = 0
 
-            # 中途温和提醒：若连续只读或连续跑 shell 未改代码达到阈值，在当前最新工具返回末尾追加 1 句提醒（不杀进程、不丢缓存）
-            if not edit_nudged and edit_count == 0 and (step >= nudge_step or (step_called_shell and no_edit_shell_steps + 1 >= 6)) and tc_idx == len(t_calls) - 1:
-                edit_nudged = True
-                obs += (
-                    "\n\n[系统提醒] 你已探索多个步骤但尚未修改文件：请立刻三选一——"
-                    "(1) 下一步直接 edit_file/write_file 落地改动；"
-                    "(2) 若报错根因在白名单外或属于下游任务的测试，立即停止调工具并输出 `BLOCKED_OUT_OF_SCOPE: <根因与冲突文件路径>`；"
-                    "(3) 若本任务为核查/清理类且验收标准与验收命令已 100% 通过、无需任何改动，停止调工具并回复核查结论（带 `NO_CHANGES_NEEDED`）！"
-                )
+            # 中途温和提醒：覆盖“首次未动刀”以及“改完代码后连续空跑调试脚本/shell”两种场景（严格 append-only 不破坏 KV Cache）
+            if tc_idx == len(t_calls) - 1:
+                if not edit_nudged and edit_count == 0 and (step >= nudge_step or (step_called_shell and no_edit_shell_steps + 1 >= 6)):
+                    edit_nudged = True
+                    obs += (
+                        "\n\n[系统提醒] 你已探索多个步骤但尚未修改文件：请立刻三选一——"
+                        "(1) 下一步直接 edit_file/write_file 落地改动；"
+                        "(2) 若报错根因在白名单外或属于下游任务的测试，立即停止调工具并输出 `BLOCKED_OUT_OF_SCOPE: <根因与冲突文件路径>`；"
+                        "(3) 若本任务为核查/清理类且验收标准与验收命令已 100% 通过、无需任何改动，停止调工具并回复核查结论（带 `NO_CHANGES_NEEDED`）！"
+                    )
+                elif not step_edited_any and step_called_inline_debug and inline_debug_streak + 1 == 4:
+                    obs += (
+                        "\n\n[系统提醒] 你已在未改动源码的情况下连续运行 4 次临时内联调试脚本（tsx -e / node -e / python -c 等）。"
+                        "请立即停止临时试探：直接调用 `edit_file`/`write_file` 修改目标代码，或运行正式验收命令确认结果后收口！"
+                    )
+                elif not step_edited_any and edit_count > 0 and step_called_shell and post_edit_shell_streak + 1 == 8:
+                    obs += (
+                        "\n\n[系统提醒] 你改完代码后已连续运行 8 步 shell 命令且未再修改源码。请立刻三选一："
+                        "(1) 若测试已暴露明确根因，直接 `edit_file` 修复；"
+                        "(2) 若报错根因在白名单外，立即停止调工具并回复 `BLOCKED_OUT_OF_SCOPE: <根因与冲突文件路径>`；"
+                        "(3) 若验收已全绿，直接结束并总结。"
+                    )
 
             messages.append({"role": "tool", "tool_call_id": tc_id, "content": obs})
 
@@ -4981,6 +5492,8 @@ def _deepseek_coding_agent(
                     arg_preview += f" -> {first_line}" + (f" | {tail_hint}" if tail_hint else "")
             elif tname in ("read_file", "edit_file", "write_file"):
                 arg_preview = f" (path={parsed_args.get('path', '')})"
+                if tname in ("edit_file", "write_file") and obs.startswith("ERROR:"):
+                    arg_preview += f" -> {obs.splitlines()[0][:140]}"
             elif tname == "search_text":
                 arg_preview = f" (pattern={str(parsed_args.get('pattern', ''))[:40]})"
             step_line = f"[Worker step {step}] {'Blocked-Repeat' if is_repeat_blocked else 'Completed'}: {tname}{arg_preview}"
@@ -5000,11 +5513,10 @@ def _deepseek_coding_agent(
                     {
                         "role": "user",
                         "content": (
-                            f"[系统截停收口] {guard_reason}。现在严禁再调用任何工具，请用 3 句话如实报告：\n"
-                            "1. 你运行测试或检查代码时看到的具体现象/报错是什么？\n"
-                            "2. 为什么没有修改白名单内的文件？\n"
-                            "3. 若失败根因位于白名单外或属于下游未完成任务的文件/测试，必须以 `BLOCKED_OUT_OF_SCOPE:` 开头列出具体冲突文件路径；"
-                            "若确认全部验收标准与验收命令已 100% 通过无需改代码，注明 `NO_CHANGES_NEEDED`。"
+                            f"[系统截停收口] {guard_reason}。现在严禁再调用任何工具，请用简洁中文如实报告（务必把结论标签放第一行防截断）：\n"
+                            "1. 若失败根因位于白名单外、属于本机环境问题或下游未完成任务的测试/存量文件，**第一行必须直接写** `BLOCKED_OUT_OF_SCOPE: <一句话根因 + 具体冲突文件路径>`；"
+                            "若确认全部验收标准与验收命令已 100% 通过无需改代码，**第一行写** `NO_CHANGES_NEEDED: <简短依据>`；\n"
+                            "2. 用 2 句话补充你运行测试/检查时看到的关键报错现象，以及为什么未修改白名单文件。"
                         ),
                     }
                 ]
@@ -5013,7 +5525,7 @@ def _deepseek_coding_agent(
                     "messages": wrap_msgs,
                     "tools": tools,
                     "tool_choice": "none",
-                    "max_tokens": 450,
+                    "max_tokens": 850,
                 }
                 if "reasoner" not in model.lower():
                     w_body["temperature"] = 0.1
@@ -5044,16 +5556,64 @@ def _deepseek_coding_agent(
                 w_txt = str((((w_data.get("choices") or [{}])[0]).get("message") or {}).get("content") or "").strip()
                 if w_txt:
                     last_text = w_txt
-                    _append_log(f"[Guard Summary] {w_txt[:1200]}")
+                    _append_log(f"[Guard Summary] {w_txt[:1800]}")
                     return w_txt
             except Exception:
                 pass
             return ""
 
-        if edit_count == 0 and step_called_shell:
-            no_edit_shell_steps += 1
-        elif edit_count > 0:
+        if not step_edited_any:
+            if step_called_inline_debug:
+                inline_debug_streak += 1
+            if edit_count == 0 and step_called_shell:
+                no_edit_shell_steps += 1
+            elif edit_count > 0 and step_called_shell:
+                post_edit_shell_streak += 1
+        else:
             no_edit_shell_steps = 0
+            inline_debug_streak = 0
+            post_edit_shell_streak = 0
+
+        if consecutive_failed_edits >= 6:
+            guard_msg = f"连续 {consecutive_failed_edits} 次文件编辑失败（old_str 未匹配或越界）"
+            _append_log(f"[EDIT_LOOP_GUARD] {role} {guard_msg}，提前截停避免空烧 Token")
+            wrap_txt = _request_wrapup_diagnosis(guard_msg)
+            if "blocked_out_of_scope:" in wrap_txt.lower():
+                exit_code = 126
+                fatal_err = wrap_txt[:1500]
+            elif edit_count > 0 or _workspace_content_fingerprint(cwd_res) != init_ws_fp:
+                # 已有代码改动落盘：保留现场交由本地门禁跑真实 verify 拿精准报错，不丢弃成果
+                exit_code = 0
+                fatal_err = ""
+            else:
+                exit_code = 125
+                fatal_err = wrap_txt[:1000] or f"Repeated failed edit_file loop stopped early at step {step}."
+            stopped_by_guard = True
+            break
+
+        if inline_debug_streak >= 7 or post_edit_shell_streak >= 12:
+            guard_msg = (
+                f"连续 {inline_debug_streak} 步运行临时内联调试脚本未修改源码"
+                if inline_debug_streak >= 7
+                else f"改完代码后连续 {post_edit_shell_streak} 步空跑 shell 命令未再改源码"
+            )
+            _append_log(f"[SHELL_LOOP_GUARD] {role} {guard_msg}，提前收口省 Token")
+            wrap_txt = _request_wrapup_diagnosis(guard_msg)
+            if "blocked_out_of_scope:" in wrap_txt.lower():
+                exit_code = 126
+                fatal_err = wrap_txt[:1500]
+            elif edit_count > 0 or _workspace_content_fingerprint(cwd_res) != init_ws_fp:
+                # 已完成部分/全部代码改动：保留磁盘改动，优雅交由本地门禁实测验证（避免继续空跑 30 步撞上限）
+                exit_code = 0
+                fatal_err = ""
+            elif "no_changes_needed" in wrap_txt.lower():
+                exit_code = 0
+                fatal_err = ""
+            else:
+                exit_code = 125
+                fatal_err = wrap_txt[:1000] or f"Shell debug loop stopped early at step {step}."
+            stopped_by_guard = True
+            break
 
         if repeat_block_count >= 3:
             _append_log(f"[LOOP_GUARD] {role} 连续 {repeat_block_count} 次重复/变体调用相同只读命令，已提前截停避免空烧 Token")
@@ -5151,6 +5711,78 @@ def _deepseek_coding_agent(
             detail=fatal_err,
         )
     return exit_code, out_combined, fatal_err
+
+
+def _deepseek_http_post_with_retry(
+    endpoint: str,
+    headers: dict[str, str],
+    body: dict[str, Any],
+    *,
+    timeout_s: float,
+    role: str,
+    model: str,
+    task_id: str,
+    max_attempts: int = 3,
+    backoffs: tuple[float, ...] = (1.5, 4.0),
+) -> tuple[Optional[str], int, str]:
+    """带指数退避重试的 DeepSeek/OpenAI 兼容 HTTP POST：
+    - 遇瞬时 408/429/500/502/503/504（非余额耗尽）或网络超时自动重试，避免 1 秒网络抖动引发整轮熔断；
+    - 遇 400 且带 response_format 时自动剥离 response_format 兼容重试一次（适配第三方兼容网关）。
+    返回 (raw_text, http_code, err_text)：成功时 raw_text 非空、http_code=200、err_text=""。
+    """
+    import urllib.error
+    import urllib.request
+
+    cur_body = dict(body)
+    stripped_rf = False
+    attempts = max(1, int(max_attempts))
+    last_code = 0
+    last_err = ""
+    attempt = 0
+    while attempt < attempts:
+        attempt += 1
+        payload = json.dumps(cur_body, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                return resp.read().decode("utf-8", errors="replace"), 200, ""
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")[:500]
+            except Exception:
+                pass
+            last_code = int(getattr(exc, "code", 0) or 0)
+            last_err = f"HTTP {last_code}: {err_body or exc.reason}"
+            if last_code == 400 and "response_format" in cur_body and not stripped_rf:
+                stripped_rf = True
+                cur_body.pop("response_format", None)
+                attempt -= 1  # 兼容降级不消耗网络重试额度
+                continue
+            if last_code in (401, 402) or is_quota_error("", last_err):
+                return None, last_code, last_err
+            if last_code in (408, 429, 500, 502, 503, 504) and attempt < attempts:
+                wait_s = backoffs[min(attempt - 1, len(backoffs) - 1)]
+                print(
+                    f"  ⚠️ [{role} | deepseek-api:{model}] ({task_id}) 瞬时错误 HTTP {last_code}，{wait_s:.1f}s 后重试 ({attempt}/{attempts})...",
+                    flush=True,
+                )
+                time.sleep(wait_s)
+                continue
+            return None, last_code, last_err
+        except Exception as exc:
+            last_code = 0
+            last_err = str(exc)
+            if attempt < attempts:
+                wait_s = backoffs[min(attempt - 1, len(backoffs) - 1)]
+                print(
+                    f"  ⚠️ [{role} | deepseek-api:{model}] ({task_id}) 网络/超时异常（{last_err[:120]}），{wait_s:.1f}s 后重试 ({attempt}/{attempts})...",
+                    flush=True,
+                )
+                time.sleep(wait_s)
+                continue
+            return None, 0, last_err
+    return None, last_code, last_err
 
 
 def _native_direct_text_chat(
@@ -5304,20 +5936,28 @@ def _native_direct_text_chat(
     }
     if "reasoner" not in model.lower():
         body["temperature"] = 0.2
-    raw_payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+        "User-Agent": "ai-team-workflow/1.0",
+    }
+    raw, http_code, err_text = _deepseek_http_post_with_retry(
         endpoint,
-        data=raw_payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-            "Accept": "application/json",
-        },
-        method="POST",
+        headers,
+        body,
+        timeout_s=max(60, min(int(timeout_s), 360)),
+        role=role,
+        model=model,
+        task_id=task_id,
     )
+    if raw is None:
+        dur = round(time.monotonic() - t0, 2)
+        err = f"DeepSeek API {err_text} ({dur}s)" if http_code else f"DeepSeek 原生直连失败 ({dur}s): {err_text}"
+        print(f"  ✗ [{role} | {display}] ({task_id}) {err}", flush=True)
+        record_central_error(state_root, kind="cli_error", task_id=task_id, stage=role, model=display, exit_code=1, summary=err[:200], detail=err)
+        return 1, "", err
     try:
-        with urllib.request.urlopen(req, timeout=max(60, min(int(timeout_s), 360))) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
         data = json.loads(raw)
         msg = ((data.get("choices") or [{}])[0]).get("message") or {}
         content = str(msg.get("content") or "").strip()
@@ -5331,8 +5971,8 @@ def _native_direct_text_chat(
             miss = max(0, p_tok - hit)
         dur = round(time.monotonic() - t0, 2)
         print(f"  ✓ [{role} | {display}] ({task_id}) 结束 ({dur}s, in={p_tok}/hit={hit}, out={c_tok})", flush=True)
-        with log_file.open("a", encoding="utf-8") as lf:
-            with _STATE_LOCK:
+        with _STATE_LOCK:
+            with log_file.open("a", encoding="utf-8") as lf:
                 lf.write(f"\n{'=' * 72}\n[{now_iso()}] DEEPSEEK_DIRECT {role} ({task_id}) | model={model} | {dur}s | in={p_tok} (hit={hit}) out={c_tok}\n{'-' * 72}\n{content[:6000]}\n")
                 lf.flush()
         log_event(
@@ -5354,20 +5994,9 @@ def _native_direct_text_chat(
             },
         )
         return 0, content, ""
-    except urllib.error.HTTPError as exc:
-        dur = round(time.monotonic() - t0, 2)
-        detail_txt = ""
-        try:
-            detail_txt = exc.read().decode("utf-8", errors="replace")[:400]
-        except Exception:
-            pass
-        err = f"DeepSeek API HTTP {exc.code} ({dur}s): {detail_txt or exc.reason}"
-        print(f"  ✗ [{role} | {display}] ({task_id}) {err}", flush=True)
-        record_central_error(state_root, kind="cli_error", task_id=task_id, stage=role, model=display, exit_code=1, summary=err[:200], detail=err)
-        return 1, "", err
     except Exception as exc:
         dur = round(time.monotonic() - t0, 2)
-        err = f"DeepSeek 原生直连失败 ({dur}s): {exc}"
+        err = f"DeepSeek 原生直连响应解析失败 ({dur}s): {exc}"
         print(f"  ✗ [{role} | {display}] ({task_id}) {err}", flush=True)
         record_central_error(state_root, kind="cli_error", task_id=task_id, stage=role, model=display, exit_code=1, summary=err[:200], detail=err)
         return 1, "", err
@@ -5401,7 +6030,7 @@ def run_cli(
     # 本地 Ollama：编码角色走内置兼容工具循环，规划/审查角色走原生流式直连（全程零 CLI 依赖）
     if is_ollama_cmd:
         if "--read-only" not in cmd_template and role.upper().startswith(("L3", "L2-FIX", "UI")):
-            return _ollama_coding_agent(cmd_template, prompt, cwd, role, task_id, int(max_steps or 60), state_root, active_model)
+            return _ollama_coding_agent(cmd_template, prompt, cwd, role, task_id, int(max_steps or 60), state_root, active_model, allowed_files=allowed_files)
         direct_oll = _native_direct_text_chat(state_root, cfg, cmd_template, prompt, role, task_id, detail, active_model, is_ollama=True, timeout_s=timeout_s, images=images)
         if direct_oll is not None:
             return direct_oll
@@ -5885,21 +6514,51 @@ def _git_write_with_lock_retry(
 
 
 def rollback_changes(root: Path, changed: list[tuple[str, str]]) -> None:
+    """精准回滚指定的变更文件列表：
+    - 仅对传入文件做定向 git reset，绝不误清无关文件的暂存区；
+    - 自动区分 HEAD 已跟踪文件（checkout 还原）与新增/未跟踪/intent-to-add 文件（从索引移除并删除），
+      避免 git add -N 后的新文件执行 git checkout 失败残留。"""
+    if not changed:
+        return
+    dedup_paths: list[str] = []
+    seen: set[str] = set()
+    for _xy, rel in changed:
+        norm = _norm_rel(rel)
+        if not norm or norm in seen or _is_runtime_noise(norm):
+            continue
+        seen.add(norm)
+        dedup_paths.append(norm)
+    if not dedup_paths:
+        return
+
     has_head = has_head_commit(root)
     if has_head:
-        _git_write_with_lock_retry(["git", "reset", "-q", "HEAD"], cwd=root)
-    tracked_paths: list[str] = []
-    for xy, rel in changed:
-        if xy == "??":
-            if _is_runtime_noise(rel):
-                continue  # 兜底保护：绝不误删 node_modules / .venv / dist 等依赖与缓存目录
+        _git_write_with_lock_retry(["git", "reset", "-q", "HEAD", "--", *dedup_paths], cwd=root)
+        # 精确查询哪些路径存在于 HEAD：存在的用 checkout 还原，不存在的一律视为新增文件直接删除
+        in_head: set[str] = set()
+        res = subprocess.run(
+            ["git", "--no-optional-locks", "ls-tree", "-z", "--name-only", "HEAD", "--", *dedup_paths],
+            cwd=str(root),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+        )
+        if res.returncode == 0:
+            raw_tree = res.stdout.decode("utf-8", errors="replace")
+            in_head = {_norm_rel(tok) for tok in raw_tree.split("\0") if tok}
+        tracked_paths = [p for p in dedup_paths if p in in_head]
+        new_paths = [p for p in dedup_paths if p not in in_head]
+        if tracked_paths:
+            _git_write_with_lock_retry(["git", "checkout", "--", *tracked_paths], cwd=root)
+        for rel in new_paths:
             target = root / rel
             if target.is_file() or target.is_symlink():
                 target.unlink(missing_ok=True)
-        else:
-            tracked_paths.append(rel)
-    if tracked_paths and has_head:
-        _git_write_with_lock_retry(["git", "checkout", "--", *tracked_paths], cwd=root)
+    else:
+        _git_write_with_lock_retry(["git", "rm", "-rf", "--cached", "--ignore-unmatch", "--", *dedup_paths], cwd=root)
+        for rel in dedup_paths:
+            target = root / rel
+            if target.is_file() or target.is_symlink():
+                target.unlink(missing_ok=True)
 
 
 def get_filtered_diff(root: Path, changed: list[tuple[str, str]], cfg: dict[str, Any], truncate: bool = True) -> str:
@@ -5963,6 +6622,204 @@ def get_business_focused_diff(
         f"- 涉及测试文件：{test_names}{extra_cnt}"
     )
     return f"{biz_diff}{test_note}".strip()
+
+
+_LINT_JS_EXTS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte"}
+
+
+def _scope_lint_cmd_to_changed(
+    root: Path,
+    lint_cmd: str,
+    changed: list[tuple[str, str]],
+    allow_missing: bool = False,
+) -> tuple[str, bool, str]:
+    """将全仓型 linter（eslint . / ruff check . / flake8 .）自动收窄为只严查本次任务改动的文件，
+    保证本任务新写/触碰的代码 100% 过检，同时绝不被老项目未动过的存量技术债死锁。
+    返回 (effective_cmd, is_scoped, skip_note)：
+    - 若 effective_cmd 为空且 is_scoped=True，表示本次改动不含该 linter 对应的语言文件，可直接跳过。
+    - 非文件级 linter（如 tsc / typecheck / cargo check / go vet / 复合命令）原样返回。
+    """
+    cmd = (lint_cmd or "").strip()
+    if not cmd or not changed:
+        return cmd, False, ""
+    if any(op in cmd for op in ("&&", "||", ";", "|")):
+        return cmd, False, ""
+
+    existing_changed: list[str] = []
+    for xy, rel in changed:
+        if "D" in str(xy or ""):
+            continue
+        norm = _norm_rel(rel)
+        if not norm or any(ch in norm for ch in ("*", "?", "[")):
+            if allow_missing:
+                return cmd, False, ""
+            continue
+        if allow_missing or (root / norm).is_file():
+            existing_changed.append(norm)
+    if not existing_changed:
+        return cmd, False, ""
+
+    # 1. JS/TS package.json `lint` 脚本（如 pnpm/npm/yarn/bun run lint -> eslint .）或直接 `eslint .`
+    pm_match = re.match(r"^(pnpm|npm|yarn|bun)\s+(?:run\s+)?lint(?:\s+--.*)?$", cmd)
+    direct_eslint = re.match(r"^(?:(pnpm\s+exec|npx|yarn|bunx)\s+)?eslint\s+\.(?:\s+.*)?$", cmd)
+    is_eslint_whole_repo = False
+    eslint_runner = ""
+    extra_flags: list[str] = []
+
+    if pm_match:
+        pm = pm_match.group(1)
+        pkg_path = root / "package.json"
+        if pkg_path.is_file():
+            try:
+                pkg = json.loads(pkg_path.read_text(encoding="utf-8", errors="replace"))
+                lint_script = str(((pkg.get("scripts") or {}).get("lint")) or "").strip()
+            except Exception:
+                lint_script = ""
+            # 仅当 scripts.lint 是纯 eslint 全仓命令（不含 && / tsc / next lint 等复合逻辑）时收窄
+            if lint_script and not any(op in lint_script for op in ("&&", "||", ";", "|")):
+                if re.match(r"^(?:npx\s+|pnpm\s+exec\s+)?eslint\b", lint_script):
+                    is_eslint_whole_repo = True
+                    eslint_runner = {
+                        "pnpm": "pnpm exec eslint",
+                        "yarn": "yarn eslint",
+                        "bun": "bunx eslint",
+                        "npm": "npx --no-install eslint",
+                    }[pm]
+                    mw = re.search(r"--max-warnings(?:=|\s+)\d+", lint_script)
+                    if mw:
+                        extra_flags.append(mw.group(0))
+    elif direct_eslint:
+        is_eslint_whole_repo = True
+        prefix = (direct_eslint.group(1) or "").strip()
+        eslint_runner = f"{prefix} eslint".strip() if prefix else "eslint"
+        mw = re.search(r"--max-warnings(?:=|\s+)\d+", cmd)
+        if mw:
+            extra_flags.append(mw.group(0))
+
+    if is_eslint_whole_repo:
+        js_targets = [r for r in existing_changed if Path(r).suffix.lower() in _LINT_JS_EXTS]
+        if not js_targets:
+            return "", True, "本任务未改动 JS/TS 文件，跳过全仓 ESLint"
+        quoted = " ".join(shlex.quote(r) for r in js_targets)
+        flags_str = (" " + " ".join(extra_flags)) if extra_flags else ""
+        return f"{eslint_runner}{flags_str} {quoted}", True, ""
+
+    # 2. Python 全仓 ruff check . / flake8 .
+    py_lint_m = re.match(r"^((?:\S+/)?(?:ruff\s+check|flake8)|python3?\s+-m\s+(?:ruff\s+check|flake8))\s+\.(\s+.*)?$", cmd)
+    if py_lint_m:
+        py_targets = [r for r in existing_changed if Path(r).suffix.lower() == ".py"]
+        if not py_targets:
+            return "", True, "本任务未改动 Python 文件，跳过全仓 Python Lint"
+        quoted = " ".join(shlex.quote(r) for r in py_targets)
+        tail_flags = (py_lint_m.group(2) or "").strip()
+        tail_part = f" {tail_flags}" if tail_flags else ""
+        return f"{py_lint_m.group(1)} {quoted}{tail_part}", True, ""
+
+    return cmd, False, ""
+
+
+def _scope_verify_cmd_lint_parts(
+    root: Path,
+    verify_cmd: str,
+    changed: list[tuple[str, str]],
+    allow_missing: bool = False,
+) -> tuple[str, bool]:
+    """当 verify_cmd 由 `&&` 串接且夹带全仓 linter（如 `pnpm run check && pnpm run lint && pnpm run build`）时，
+    仅把其中的全仓 lint 子段自动收窄为本任务改动文件；typecheck / build / vitest / pytest 等其余段原样严格保留。
+    """
+    raw = (verify_cmd or "").strip()
+    if not raw or not changed or any(op in raw for op in ("||", ";", "|", "\n", "(")):
+        return raw, False
+    parts = [p.strip() for p in raw.split("&&") if p.strip()]
+    if not parts:
+        return raw, False
+
+    new_parts: list[str] = []
+    any_scoped = False
+    for part in parts:
+        eff, is_scoped, _ = _scope_lint_cmd_to_changed(root, part, changed, allow_missing=allow_missing)
+        if is_scoped:
+            any_scoped = True
+            if eff:
+                new_parts.append(eff)
+        else:
+            new_parts.append(part)
+
+    if not any_scoped or not new_parts:
+        return raw, False
+    return " && ".join(new_parts), True
+
+
+def _lint_errors_are_all_untouched_legacy(
+    root: Path,
+    full_log: str,
+    changed: list[tuple[str, str]],
+    allowed_files: list[str],
+) -> tuple[bool, list[str]]:
+    """兜底核验：当自定义全仓 lint 失败时，解析日志中所有真实仓内报错文件路径。
+    仅当：(1) 成功解析出至少 1 个真实仓内文件，且 (2) 100% 报错文件既不在本任务改动集合内、也不在白名单内
+    时才判定为「纯未改动存量旧债」（绝不放过配置崩溃或本任务自身报错）。
+    """
+    clean = strip_ansi(full_log or "")
+    root_res = root.resolve()
+    root_str = root_res.as_posix().rstrip("/")
+    reported: set[str] = set()
+
+    def _try_add_path(raw_p: str) -> None:
+        cand = raw_p.strip().strip("'\"`")
+        if not cand or "://" in cand:
+            return
+        try:
+            p = Path(cand)
+            if p.is_absolute():
+                pr = p.resolve()
+                if pr == root_res or root_res not in pr.parents:
+                    return
+                if not pr.is_file():
+                    return
+                rel = pr.relative_to(root_res).as_posix()
+            else:
+                rel = _norm_rel(cand)
+                if not rel or rel.startswith(".."):
+                    return
+                pr = (root_res / rel).resolve()
+                if root_res not in pr.parents or not pr.is_file():
+                    return
+                rel = pr.relative_to(root_res).as_posix()
+            if not rel.startswith(".ai/"):
+                reported.add(rel)
+        except Exception:
+            pass
+
+    for ln in clean.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        # ESLint 独立文件路径行（绝对路径 /Users/.../foo.ts 或相对路径 src/foo.tsx）
+        if root_str and s.startswith(root_str + "/"):
+            # 去掉可能紧跟的 :line:col
+            head_tok = re.split(r":\d+", s, maxsplit=1)[0]
+            _try_add_path(head_tok)
+            continue
+        # 常见 linter 行首 `path/to/file.ext:12:5` 或 `path/to/file.ext(12,5)`
+        m_rel = re.match(r"^([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,8})(?::\d+|\(\d+,\d+\))", s)
+        if m_rel:
+            _try_add_path(m_rel.group(1))
+
+    if not reported:
+        return False, []
+
+    changed_set = {_norm_rel(rel) for _, rel in (changed or [])}
+    allow_all = any(str(f).strip() in ("*", "**", "**/*") for f in (allowed_files or []))
+    for rf in reported:
+        if rf in changed_set:
+            return False, sorted(reported)
+        if not allow_all and allowed_files and is_allowed_file(rf, allowed_files):
+            return False, sorted(reported)
+    if allow_all:
+        # 白名单为全仓（如 Quick 专职清理任务）：允许并要求修复存量报错，不跳过
+        return False, sorted(reported)
+    return True, sorted(reported)
 
 
 def run_fast_static_precheck(root: Path, changed: list[tuple[str, str]]) -> tuple[bool, str]:
@@ -6052,24 +6909,42 @@ def stage_and_commit(root: Path, changed: list[tuple[str, str]], message: str) -
     return True
 
 
-def extract_hard_rules(spec_text: str, max_chars: int = 1500) -> str:
-    """从 SPEC.md 中优先提取规范与禁区摘要，避免每次喂全量 SPEC 给 L3"""
+def extract_hard_rules(spec_text: str, max_chars: int = 1500, mode: str = "coding") -> str:
+    """从 SPEC.md 中按角色场景精准提取高价值规范摘要，并按整行/整句边界截断（不再把句子腰斩成半截）。
+    - mode="review" / "coding"：优先抽取「架构/模块/接口/规范/禁区/约定/校验/测试/命令」章节，避免把开篇产品简介灌给代码审计或纯逻辑任务；
+    - mode="ui"：必保「视觉/设计/排版/Token」与「规范/禁区/校验」章节，确保前端任务不丢配色 Hex 与视觉约束；
+    - 兜底：若蓝图不含标准二级标题，平滑回退到原文截取（绝不返回空串）。
+    """
     if len(spec_text) <= max_chars:
         return spec_text
     lines = spec_text.splitlines()
+    if mode == "ui":
+        heading_keys = ("视觉", "设计", "排版", "Token", "规范", "禁区", "约定", "校验", "测试", "命令", "Design", "Rule", "Constraint", "Verify")
+    else:
+        heading_keys = ("架构", "模块", "接口", "规范", "禁区", "约定", "校验", "测试", "命令", "Rule", "Constraint", "Architecture", "Verify")
+
     keep: list[str] = []
-    capturing = True
+    capturing = False
     for line in lines:
         if line.startswith("## ") or line.startswith("# "):
-            capturing = any(
-                k in line for k in ("规范", "禁区", "约定", "验证", "测试", "命令", "Rule", "Constraint", "Verify")
-            )
+            capturing = any(k.lower() in line.lower() for k in heading_keys)
         if capturing:
             keep.append(line)
     summary = "\n".join(keep).strip()
     if not summary:
-        summary = spec_text[:max_chars]
-    return summary[:max_chars]
+        summary = spec_text.strip()
+    if len(summary) <= max_chars:
+        return summary
+    head = summary[:max_chars]
+    min_keep = int(max_chars * 0.65)
+    cut_nl = head.rfind("\n")
+    if cut_nl >= min_keep:
+        return head[:cut_nl].rstrip()
+    for sep in ("。", "；", ";", "."):
+        pos = head.rfind(sep)
+        if pos >= min_keep:
+            return head[: pos + 1].rstrip()
+    return head.rstrip()
 
 
 def failure_signature(stage: str, msg: str) -> str:
@@ -6157,21 +7032,22 @@ def format_attempt_ledger(history: list[dict[str, Any]], exclude_latest: bool = 
 
 
 def feedback_for_model(root: Path, task: dict[str, Any], feedback: str, max_chars: int = 1800) -> str:
-    """报错原文未超长时直接全文内联（避免诱导 AI 白花步数去读 failures/*.log）；仅超长时才截断并附日志路径。"""
-    if len(feedback or "") <= max_chars:
-        return feedback
+    """报错原文先剥离 ANSI 颜色码，未超长时直接全文内联（避免诱导 AI 白花步数去读 failures/*.log）；仅超长时才截断并附日志路径。"""
+    clean_fb = strip_ansi(feedback or "")
+    if len(clean_fb) <= max_chars:
+        return clean_fb
     artifact = str(task.get("last_feedback_file") or "").strip()
     if artifact:
         candidate = (root / artifact).resolve()
         expected_parent = (task_folder(root, str(task.get("id") or "-")) / "failures").resolve()
         if candidate.parent == expected_parent and candidate.is_file():
-            excerpt = trim_failure_log(feedback, "", max_chars)
+            excerpt = trim_failure_log(clean_fb, "", max_chars)
             return (
-                f"报错过长已截断（完整原文共 {len(feedback)} 字符，保存在 `{artifact}`，仅当下方摘要不足以定位时再读该文件；"
+                f"报错过长已截断（完整原文共 {len(clean_fb)} 字符，保存在 `{artifact}`，仅当下方摘要不足以定位时再读该文件；"
                 "不得读取或修改 `.ai/` 中的其他文件）。\n"
                 f"以下是首尾定位摘要：\n{excerpt}"
             )
-    return trim_failure_log(feedback, "", max_chars)
+    return trim_failure_log(clean_fb, "", max_chars)
 
 
 def append_north_star(root: Path, notes: list[str]) -> None:
@@ -7113,7 +7989,12 @@ def l1_refine_spec(root: Path, cfg: dict[str, Any], revision_note: str, images: 
 用户提出的修订意见：
 {revision_note}
 {img_block}
-请直接输出修订后的完整项目蓝图（保留清晰的分章节结构与视觉设计系统规范，精准落实用户的调整与参考图要求，不要丢失未要求改动的重要约束）。{_BLUEPRINT_SUMMARY_PROMPT_TAIL}"""
+修订纪律（必须严格遵守）：
+1. **原地替换、清理废旧**：直接原地更新被本次修订推翻的旧条款并删除已废弃方案的残留段落，严禁把旧版与新版并列堆叠导致蓝图无限膨胀；
+2. **绝不丢失已确认需求**：凡未被用户要求删除的既有核心功能、边界条件、接口契约与视觉 Design Tokens（含配色 Hex）必须完整保留，不得为缩短篇幅而删减已确认内容；
+3. 保留清晰的分章节结构与视觉设计系统规范，精准落实用户的调整与参考图要求。
+
+请直接输出修订后的完整项目蓝图。{_BLUEPRINT_SUMMARY_PROMPT_TAIL}"""
     code, out, err = run_cli(cfg["l1_cmd"], prompt, cwd=root, role="L1-refine", detail="正在按你的意见修订蓝图与人话导图", images=img_paths or None)
     if code != 0 or not out:
         sys.exit(f"[L1] 修订蓝图失败：\n{err or out}")
@@ -7350,7 +8231,7 @@ def run_l1_plan_cli(
     prompt: str,
     cwd: Path,
     role: str,
-    task_id: Optional[str] = None,
+    task_id: Optional[str] = "-",
     detail: str = "",
     expect_json: Optional[str] = None,
     images: Optional[list[Path]] = None,
@@ -7361,7 +8242,7 @@ def run_l1_plan_cli(
         prompt,
         cwd=cwd,
         role=role,
-        task_id=task_id,
+        task_id=task_id or "-",
         detail=detail,
         expect_json=expect_json,
         cmd_override=cfg["l1_cmd"],
@@ -7566,7 +8447,8 @@ def _split_only_oversized_tasks(
         + "\n".join(reasons)
         + "\n\n【全部任务 ID 参考（仅用于准确填写 depends_on）】\n"
         + sibling_index
-        + "\n\n请只把下方超标任务拆成 2~3 个粒度适中的独立子任务（每个子任务 ≤3 个核心逻辑文件，同组件 .css/.html/main.tsx 与配对测试不计超标，严禁前后端混写）。\n"
+        + "\n\n请只把下方超标任务拆成 2~3 个粒度适中的独立子任务（每个子任务 ≤3 个核心逻辑文件，同组件 `.css`/`.html`/`main.tsx` 与配对测试不计超标，严禁前后端混写）。\n"
+        "【硬约束】严禁把组件 `.tsx/.jsx/.vue` 改类名与它对应的 `.css` 样式拆成两个任务！若多个子任务共用同一个 `.css` 文件，请按 `depends_on` 串行依赖顺序在各自子任务的 `files` 中同步带上对应 `.css`。\n"
         "字段要求极简不重复：criteria 60~120 字；spec_excerpt 180~340 字硬核接口/文件/边界契约；implementation_steps 2~4 条极简短语（每条≤30字）。\n"
         "只输出一个合法 JSON 对象，key 为被拆分的原任务 ID，value 为其替换后的子任务数组，例如：\n"
         '{"T8": [{"id":"T8a", ...}, {"id":"T8b", ...}]}\n\n'
@@ -7875,11 +8757,12 @@ def _l1_smart_patch_plan(
    - 用户要求「对照项目蓝图同步任务看板」→ 仅针对蓝图里**真正新增且尚未被任何已有任务覆盖的实质功能**新增任务；修改受蓝图改动直接影响的未完成任务；删除蓝图已移除的未完成任务；未受影响的保持不动！
 3. 凡新增或修改的任务，必须满足（**信息高密度、严禁三字段车轱辘重复复述**）：
    - 体量适中：每个任务聚焦 1 个功能切片，通常 **1~3 个核心逻辑文件**（同组件伴生的 `.css`/`.html`/`main.tsx` 与配对测试文件不计超标，最多 1 个独立 `.vue` 面板，严禁前后端 `.py` 与前端混写）；`files` 必须是非空真实代码/测试文件路径，**凡在 `criteria`/`spec_excerpt` 中要求新建或补齐的文件必须全部列入 `files`**；
+   - **公共类型/接口改动联动既有单测**：仅当修改公共类型、Schema 或导出函数签名会导致 `verify_cmd`（如 `typecheck`/编译）直接报错时，把受编译报错直接影响的既有单测/调用点（通常 1~3 个）一并列入 `files`，严禁塞入无关的下游新功能文件；
    - **严禁把组件 `.tsx/.jsx/.vue` 改类名与它对应的 `.css` 样式拆成两个任务**：凡新增或重命名组件 `className` 的任务，必须把对应 `.css` 同步放进同一个任务的 `files`（`.css` 为伴生文件不计超标），并在同任务内原地替换/删除废旧类名，杜绝跨任务漏写 CSS 导致按钮 0px 隐身或文字黏连；
    - `criteria`：**60~120 字精炼验收标准**，只写交付结果与关键边界，不要复述代码细节；
    - `spec_excerpt`：**180~360 字硬核技术契约**（精简条目式），直给真实文件路径、函数/类/组件/IPC 签名与异常规则，严禁只写“复用 Txx”编号代指；
    - `implementation_steps`：**2~4 条极简步骤短语（每条 ≤30 字）**，只列落盘顺序，严禁把 `spec_excerpt` 重说一遍；
-   - `verify_cmd` **严禁**写 `server.py & sleep && curl ... && kill %1` 等裸后台启服务命令（会占住管道卡死超时并撞 8765/8000 端口）；静态页面/前端任务改用 `grep` 断言、`node --check`/`npm run build` 或无端口冲突的 `unittest`/`pytest`；
+   - `verify_cmd` 聚焦本任务单测、类型检查或构建，**无需重复塞入全仓 `lint`**（系统独立静态检查门禁会自动增量检查改动文件）；且 **严禁**写 `server.py & sleep && curl ... && kill %1` 等裸后台启服务命令（会占住管道卡死超时并撞 8765/8000 端口）；静态页面/前端任务改用 `grep` 断言、`node --check`/`npm run build` 或无端口冲突的 `unittest`/`pytest`；
    - **严禁验证命令扫到下游未完成任务的测试造成循环死锁**：若某前置任务使用 `unittest discover` / `pytest <目录>`，必须确保该目录下没有归属于后续未完成任务（尤其是 `depends_on` 依赖本任务的集成/端到端测试）且当前必然失败的测试文件；否则必须显式列出本任务对应的测试文件或用 `--ignore` 排除下游任务测试！
    - **严禁**拆入长时间真机 GPU 跑图/跑视频（>2 分钟）或纯人工看页面写 `端到端验收记录.md` 这类非代码自动化任务。"""
 
@@ -8140,8 +9023,8 @@ def _l1_plan_impl(
    - 蓝图有多大、真正需要落地的功能模块有多少，就自然拆出多少个合适粒度的任务（**不再受 2~4 / 5~10 / 10~18 等人为区间限制**）；
    - **宁缺毋滥，严禁重复或无用任务**：每个任务都必须对应蓝图中明确要求、且尚未在仓库实现的新功能或实质改造；严禁为同一功能拆出重叠任务，严禁添加“例行重构/整理文档/补充注释/二次检查/人工验收报告”等凑数任务；
    - **禁止拆得过碎**（不要把“改一行文案/加一个字段”拆成独立微任务），也禁止把多个互不相关的巨型模块硬塞进一个任务。
-   - **禁止把多个独立交互面/面板塞进同一个任务**（例如禁止同时修改 `voiceMix.js` + `ShotReworkDrawer.vue` + `EpisodeDeliveryPanel.vue`）；如果多个组件都要用到同一校验/归一化逻辑，必须先拆成一个独立纯函数任务，再由各自组件任务复用。
-   - 每个任务应是一个完整可验收的功能切片，`files` 通常控制在 **1~3 个核心逻辑文件**（同组件伴生的 `.css`/`.html`/`main.tsx` 与配对测试文件不计超标，业务文件总数 ≤5），严禁前后端 `.py` 与前端混写，方便 L3 一次性闭环并通过审查。
+   - **禁止把多个独立交互面/面板塞进同一个任务**（例如禁止同时修改核心工具模块 + 两个互不相关的页面弹窗/抽屉）；如果多个组件都要用到同一校验/归一化逻辑，必须先拆成一个独立纯函数任务，再由各自组件任务复用。
+   - 每个任务应是一个完整可验收的功能切片，`files` 通常控制在 **1~3 个核心逻辑文件**（同组件伴生的 `.css`/`.html`/`main.tsx` 与配对测试文件不计超标，业务文件总数 ≤5），严禁前后端 `.py` 与前端混写；仅当修改公共类型/接口/导出签名会导致 `verify_cmd`（如 `typecheck`/编译）直接报错时，把受编译报错直接影响的既有单测/调用点（通常 1~3 个）一并列入 `files`（严禁塞入无关下游新功能文件），方便 L3 一次性闭环并通过审查。
    - **前端/桌面 UI 项目视觉骨架先行 + TSX/CSS 同改不拆离**：若项目包含前端/桌面界面，**首个前端任务必须先落盘全局 CSS Design Tokens 样式文件（如 `tokens.css` / 主题变量）与清晰的主界面布局骨架**；**严禁把同一页面的 `.tsx/.jsx/.vue` 改类名与它对应的 `.css` 样式拆成两个任务**，必须把对应 `.css` 一并放进同一个任务的 `files` 同步更新并原地清理旧样式，彻底杜绝样式断链。
 3. **每个任务提供高密度、无重复的技术说明书（严禁把同一内容在 3 个字段里车轱辘复述 3 遍）**：
    - `criteria`：**60~120 字精炼验收标准**，只写最终用户可见交付效果与关键异常边界，不要展开代码细节；
@@ -8149,10 +9032,10 @@ def _l1_plan_impl(
    - `implementation_steps`：**2~4 条极简落盘步骤（每条 ≤30 字）**，只列操作顺序，严禁重复 `spec_excerpt` 里的签名细节。
 4. 每个任务必须指定精确的 `files`（允许修改或新建的文件/glob），以及 `context_files`（只需阅读的参考文件）。
 5. 若任务有先后依赖，填 `depends_on`（如 `["T1"]`）。
-6. **严禁把「长时间真机重服务跑图/跑视频」或「纯人工肉眼看页面写验收文档」拆进自动编码任务清单**：
-   - 严禁拆出依赖真实 GPU/ComfyUI 长时间推理（>2 分钟）、真实外部付费 API 生成、或要求无浏览器 CLI 人工查看网页效果并撰写 `端到端验收记录.md` 这类**不改业务代码只写人工验收报告**的任务；
+6. **严禁把「长时间重算力本地推理/渲染」或「纯人工肉眼看页面写验收文档」拆进自动编码任务清单**：
+   - 严禁拆出依赖真实 GPU 长时间推理/渲染（>2 分钟）、真实外部付费 API 生成、或要求无浏览器 CLI 人工查看网页效果并撰写 `端到端验收记录.md` 这类**不改业务代码只写人工验收报告**的任务；
    - 所有自动闭环任务都必须是**确定性可自动验证的代码/测试交付**（使用本地快速单测、Stub/Fake Provider 集成测试、或 Playwright 自动化巡检），真实 GPU 出片和主观视觉/听感体验留给人类最后验收；
-   - **`verify_cmd` 严禁写 `server.py & sleep && curl ... && kill %1` 这类裸后台启服务命令**（极易占住管道触发 90s 超时或撞 8765/8000 端口）：验证 HTML/CSS/JS 或接口请用 `grep` 断言、`node --check`/`npm run build`、或 `unittest`/`pytest`/`TestClient`（不绑固定端口）；
+   - **`verify_cmd` 聚焦本任务单测、类型检查或构建，无需重复塞入全仓 `lint`**（系统独立静态检查门禁会自动增量检查改动文件）；且 **严禁写 `server.py & sleep && curl ... && kill %1` 这类裸后台启服务命令**（极易占住管道触发 90s 超时或撞 8765/8000 端口）：验证 HTML/CSS/JS 或接口请用 `grep` 断言、`node --check`/`npm run build`、或 `unittest`/`pytest`/`TestClient`（不绑固定端口）；
    - **`verify_cmd` 严禁扫到下游未完成任务的集成测试造成死锁**：若前置任务使用 `unittest discover` / `pytest <目录>`，必须确认不会误跑归属于后续未完成任务（如依赖本任务的 E2E 测试）的测试文件，否则应显式列出本任务对应的测试文件或加 `--ignore`。
 
 字段格式严格如下：
@@ -8286,9 +9169,33 @@ def _l1_plan_impl(
             print(f"[Git 分支提示] 未能自动切换新分支（{br_msg}），执行 `exec` 时将再次自动隔离分支。", flush=True)
 
 
-def _extract_plan_notes(stdout: str, max_chars: int = 500) -> str:
-    """从 L3 输出中提取去重后的最后几条 Plan 摘要，避免步数耗尽后下一轮把重复工具日志当调研结论。"""
-    matches = re.findall(r"\[Plan step \d+\][^\n]*(?:\n(?![\[])[^\n]+)?", stdout or "")
+def _extract_plan_notes(stdout: str, max_chars: int = 1200) -> str:
+    """从 L3 输出中优先提取最终诊断结论（[Guard Summary] / 末尾非工具正文），其次才是去重后的最后几条 [Plan step]，
+    避免零改动停机或接力时把真正的诊断结论吞掉、只剩第 1 步“我先查看仓库结构”。"""
+    raw = strip_ansi(stdout or "").strip()
+    if not raw:
+        return ""
+    # 1. 最高优先级：截停护栏产生的 [Guard Summary] 完整诊断结论
+    guard_hits = list(re.finditer(r"\[Guard Summary\]\s*", raw))
+    if guard_hits:
+        tail_guard = raw[guard_hits[-1].end() :].strip()
+        if tail_guard:
+            return tail_guard[:max_chars].strip()
+    # 2. 次优先级：最后一个 [Worker step N] 之后模型输出的正文总结（如 BLOCKED_OUT_OF_SCOPE / NO_CHANGES_NEEDED / 最终答复）
+    lines = raw.splitlines()
+    last_worker_idx = -1
+    for idx, ln in enumerate(lines):
+        if ln.lstrip().startswith("[Worker step "):
+            last_worker_idx = idx
+    if last_worker_idx >= 0 and last_worker_idx + 1 < len(lines):
+        after_lines = [
+            ln.strip() for ln in lines[last_worker_idx + 1 :]
+            if ln.strip() and not ln.lstrip().startswith(("[Plan step ", "[Worker step ", "[READ_LOOP_GUARD]", "[LOOP_GUARD]", "[SHELL_LOOP_GUARD]", "[EDIT_LOOP_GUARD]"))
+        ]
+        if after_lines:
+            return "\n".join(after_lines).strip()[:max_chars]
+    # 3. 回退：提取去重后的最后几条 [Plan step]
+    matches = re.findall(r"\[Plan step \d+\][^\n]*(?:\n(?![\[])[^\n]+)?", raw)
     if matches:
         dedup: list[str] = []
         seen: set[str] = set()
@@ -8299,10 +9206,10 @@ def _extract_plan_notes(stdout: str, max_chars: int = 500) -> str:
                 dedup.append(m.strip())
         if dedup:
             return "\n".join(dedup[-4:]).strip()[-max_chars:]
-    # 兜底：过滤掉连续重复的 [Worker step N] 噪音行，只保留有意义的摘要或非重复步骤
+    # 4. 最终兜底：过滤连续重复的 [Worker step N] 噪音行
     uniq_lines: list[str] = []
     seen_sig: set[str] = set()
-    for ln in (stdout or "").splitlines():
+    for ln in lines:
         s = ln.strip()
         if not s:
             continue
@@ -8327,14 +9234,48 @@ _CLI_ERROR_PATTERNS = (
 )
 
 
+def _extract_out_of_scope_excerpt(out: str, err: str, max_chars: int = 1600) -> str:
+    """从未截断的 L3 完整输出中精准提取 `BLOCKED_OUT_OF_SCOPE:` 段落，杜绝被 head+tail 截断或末尾字数截断切丢关键上下文。"""
+    for src in (err or "", out or ""):
+        clean = strip_ansi(src).strip()
+        if not clean:
+            continue
+        matches = list(re.finditer(r"blocked_out_of_scope\s*:", clean, flags=re.IGNORECASE))
+        if matches:
+            pos = matches[-1].start()
+            after = clean[pos : pos + max_chars].strip()
+            # 护栏：若 BLOCKED_OUT_OF_SCOPE: 写在末尾且后续内容过短（如被 max_tokens 截断在反引号处），
+            # 自动把前文 [Guard Summary] 或末尾完整诊断段落一并保留，确保协调员能看到全部冲突文件路径！
+            if len(after) < 120:
+                guard_hits = list(re.finditer(r"\[Guard Summary\]\s*", clean[: pos + len(after)]))
+                if guard_hits:
+                    return clean[guard_hits[-1].end() : pos + len(after)][:max_chars].strip()
+                # 否则回退到最后一个 [Worker step ...] 之后的正文全部内容
+                worker_hits = list(re.finditer(r"(?m)^\[Worker step \d+\][^\n]*\n?", clean[:pos]))
+                if worker_hits:
+                    body = clean[worker_hits[-1].end() : pos + len(after)].strip()
+                    if len(body) > len(after):
+                        return body[:max_chars].strip()
+                if len(clean) <= max_chars:
+                    return clean
+                return clean[max(0, pos + len(after) - max_chars) : pos + len(after)].strip()
+            return after
+    fallback = strip_ansi((err or "").strip() or (out or "").strip())
+    return fallback[-max_chars:].strip()
+
+
 def _record_l3_run(task_id: str, tag: str, code: int, out: str, err: str, dur: float) -> None:
     """记录最近一次 L3 调用的退出码/耗时/输出尾部，供「零改动」门禁诊断真实原因（不再把 CLI 故障当成“模型没改代码”重复空转）。"""
+    raw_full = (err or "") + "\n" + (out or "")
+    raw_low = raw_full.lower()
+    oos_text = _extract_out_of_scope_excerpt(out or "", err or "", 1600) if (code == 126 or "blocked_out_of_scope:" in raw_low) else ""
     with _L3_LAST_RUN_LOCK:
         bucket = _L3_LAST_RUN.setdefault(task_id, [])
         bucket.append({
             "tag": tag, "code": code, "dur": round(dur, 1),
             "out_chars": len(out or ""), "tail": trim_failure_log(out or "", err or "", 700),
-            "raw": ((err or "") + "\n" + (out or "")).lower(),
+            "raw": raw_low,
+            "oos_text": oos_text,
         })
         del bucket[:-4]
 
@@ -8406,10 +9347,52 @@ def _is_out_of_scope_report(last_run: Optional[dict[str, Any]]) -> tuple[bool, s
     if not last_run:
         return False, ""
     raw = str(last_run.get("raw") or "")
+    oos_text = str(last_run.get("oos_text") or "").strip()
     tail = str(last_run.get("tail") or "").strip()
     if int(last_run.get("code", 0)) == 126 or "blocked_out_of_scope:" in raw:
-        return True, tail[-1400:] or "L3 上报失败根因位于当前任务白名单外或与下游任务测试冲突"
+        return True, oos_text or tail[-1400:] or "L3 上报失败根因位于当前任务白名单外或与下游任务测试冲突"
     return False, ""
+
+
+_OOS_ENV_KEYWORDS = (
+    "package.json", "requirements.txt", "pyproject.toml", "tsconfig",
+    "verify_cmd", "lint_cmd", "eslint", "vitest", "pytest",
+    "未安装", "缺失依赖", "缺少依赖", "端口", "命令", "下游", "上游",
+    "not installed", "module not found", "cannot find module", "no such file",
+)
+_OOS_CODE_EXTS = {
+    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".css", ".scss", ".less",
+    ".html", ".vue", ".svelte", ".json", ".md", ".sql", ".go", ".rs", ".java",
+    ".swift", ".kt", ".sh", ".yaml", ".yml", ".toml",
+}
+
+
+def _oos_report_only_mentions_allowed_files(oos_report: str, allowed_files: list[str]) -> list[str]:
+    """0-Token 拦截 L3 误报：仅当 BLOCKED_OUT_OF_SCOPE 报告明确提及 ≥1 个源码路径、
+    不涉及环境/依赖/命令冲突、且提及的全部文件都已在当前白名单内时，返回这些文件列表。"""
+    if not oos_report or not allowed_files:
+        return []
+    if any(str(p).strip() in ("*", "**", "**/*") for p in allowed_files):
+        return []
+    low = oos_report.lower()
+    if any(kw in low for kw in _OOS_ENV_KEYWORDS):
+        return []
+    candidates: list[str] = []
+    seen: set[str] = set()
+    for m in re.finditer(r"(?<![A-Za-z0-9_/@:-])(?:\./)?([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.[A-Za-z0-9]{1,8})\b", oos_report):
+        raw_p = m.group(1)
+        norm = _norm_rel(raw_p)
+        ext = Path(norm).suffix.lower()
+        if ext not in _OOS_CODE_EXTS:
+            continue
+        if norm not in seen:
+            seen.add(norm)
+            candidates.append(norm)
+    if not candidates:
+        return []
+    if all(is_allowed_file(p, allowed_files) for p in candidates):
+        return candidates
+    return []
 
 
 def diagnose_l3_silence(task_id: str) -> tuple[str, str]:
@@ -8440,7 +9423,8 @@ def big_file_hint(root: Path, task: dict[str, Any], threshold: int = 1500) -> st
         p = root / _norm_rel(str(f))
         if p.is_file():
             try:
-                n = sum(1 for _ in p.open("r", encoding="utf-8", errors="replace"))
+                with p.open("r", encoding="utf-8", errors="replace") as fh:
+                    n = sum(1 for _ in fh)
             except Exception:
                 continue
             total += n
@@ -9353,12 +10337,14 @@ def extract_error_code_context(
 
 
 def _build_l3_self_test_instruction(task: dict[str, Any]) -> str:
-    """区分目标单测与全量回归：全量 pytest 交由退出后 0 Token 的本地 verify 门禁执行，避免 L3 重复空等 ~55s 与刷屏日志。"""
+    """区分目标单测与全量回归，并按实际测试框架给出精简输出参数（pytest 用 -q --tb=short，vitest 用 --reporter=dot）。"""
     vcmd = str(task.get("verify_cmd") or "").strip()
-    test_files = [str(f) for f in (task.get("files") or []) if is_test_file(str(f))]
+    vlow = vcmd.lower()
+    files = [str(f) for f in (task.get("files") or [])]
+    test_files = [f for f in files if is_test_file(f)]
     py_tests = [f for f in test_files if f.endswith(".py")]
     is_full_pytest = bool(
-        "pytest" in vcmd
+        "pytest" in vlow
         and py_tests
         and not any(Path(f).name in vcmd for f in py_tests)
     )
@@ -9368,7 +10354,11 @@ def _build_l3_self_test_instruction(task: dict[str, Any]) -> str:
             f"自测只跑本任务目标单测（`{' '.join(short_paths)}` 加 `-q --tb=short`，严禁 `-vv` 刷屏成功日志）；"
             "**严禁在对话内跑全量 `pytest`**（你退出后本地门禁会自动跑全量回归），目标单测全绿后立刻结束，无需再跑 `git status` / `py_compile`。"
         )
-    return f"自测聚焦本任务目标用例（pytest 务必加 `-q --tb=short` 精简输出，避免刷屏成功日志），通过后跑 1 次 `{vcmd}` 全绿立刻结束，无需再跑 `git status`。"
+    if "vitest" in vlow or any(f.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs")) for f in files) and "pytest" not in vlow:
+        return f"自测聚焦本任务目标用例（vitest 请用 `--reporter=dot` 保持输出精简，不要传 `-q`），通过后跑 1 次 `{vcmd}` 全绿立刻结束，无需再跑 `git status`。"
+    if "pytest" in vlow or any(f.endswith(".py") for f in files):
+        return f"自测聚焦本任务目标用例（pytest 务必加 `-q --tb=short` 精简输出，避免刷屏成功日志），通过后跑 1 次 `{vcmd}` 全绿立刻结束，无需再跑 `git status`。"
+    return f"自测聚焦本任务目标用例（保持输出精简），通过后跑 1 次 `{vcmd}` 全绿立刻结束，无需再跑 `git status`。"
 
 
 def _missing_target_files(root: Path, task: dict[str, Any]) -> list[str]:
@@ -9383,6 +10373,18 @@ def _missing_target_files(root: Path, task: dict[str, Any]) -> list[str]:
     return missing
 
 
+def _prepare_task_verify_context(root: Path, task: dict[str, Any]) -> tuple[list[str], str, dict[str, Any], str]:
+    """L3 编码与 L2 亲自接管共用的单源任务验收命令组装器（彻底消灭改 L3 漏 L2 的复制粘贴隐患）：
+    返回 (task_files_list, eff_task_vcmd, task_for_prompt, self_test_rule)。"""
+    task_files_list = [str(f) for f in (task.get("files") or [])]
+    raw_task_vcmd = str(task.get("verify_cmd") or "")
+    target_pairs = [(" M", f) for f in task_files_list if f and not any(ch in f for ch in ("*", "?", "["))]
+    eff_task_vcmd, _ = _scope_verify_cmd_lint_parts(root, raw_task_vcmd, target_pairs, allow_missing=True)
+    task_for_prompt = task if eff_task_vcmd == raw_task_vcmd else {**task, "verify_cmd": eff_task_vcmd}
+    self_test_rule = _build_l3_self_test_instruction(task_for_prompt)
+    return task_files_list, eff_task_vcmd, task_for_prompt, self_test_rule
+
+
 def l3_code(
     root: Path,
     cfg: dict[str, Any],
@@ -9392,20 +10394,25 @@ def l3_code(
     prefer_standard_l3: bool = False,
     surgical_diagnosis: Optional[str] = None,
     prev_incomplete: bool = False,
+    all_tasks: Optional[list[dict[str, Any]]] = None,
 ) -> tuple[bool, str, str]:
     paths = ai_paths(root)
     existing_changed = get_changed_files(root)
     missing_targets = _missing_target_files(root, task)
     is_surgical_fix = bool(surgical_diagnosis and surgical_diagnosis.strip())
-    # 精确分流：第 2 轮起只要代码已写完（非空改动、未中断/未缺目标文件），默认直走极简纯修错模式；
-    # 若第 1 轮跑断、撞步数未写完、无输出或缺少目标新建文件，则回退完整提示词并附续写指引。
-    incomplete_work = (not existing_changed) or bool(prev_incomplete) or bool(missing_targets)
-    is_incremental_fix = is_surgical_fix or (bool(feedback or l2_plan) and not incomplete_work)
+    # 精确三分流：
+    # 1) 已有代码改动且不缺新建目标文件、且上轮未撞步数 -> 极简纯修错（is_incremental_fix）；
+    # 2) 已有代码改动且不缺新建目标文件、但上轮撞步数（prev_incomplete）-> 精简续修 + 保留完整验收标准与设计契约（is_max_steps_resume，绝不漏需求、也不重灌 4500 字通用规范）；
+    # 3) 首轮 / 零改动 / 缺新建目标文件 -> 完整 L3-code 提示词。
+    has_written_targets = bool(existing_changed) and not bool(missing_targets)
+    is_max_steps_resume = (not is_surgical_fix) and bool(feedback or l2_plan) and has_written_targets and bool(prev_incomplete)
+    is_incremental_fix = is_surgical_fix or (bool(feedback or l2_plan) and has_written_targets and not prev_incomplete)
+    use_lean_prompt = is_incremental_fix or is_max_steps_resume
     hist = task.get("attempt_history") or []
     last_stage = str(hist[-1].get("stage") or "") if hist else ""
     model_feedback = feedback_for_model(root, task, feedback) if feedback else ""
     base_max_steps = int(cfg.get("l3_max_steps", 60))
-    if is_incremental_fix:
+    if use_lean_prompt:
         max_steps = min(base_max_steps, max(12, int(cfg.get("l3_retry_max_steps", 40))))
         edit_deadline = min(8, max(4, max_steps // 4))
         read_budget = max(3, edit_deadline - 1)
@@ -9414,20 +10421,43 @@ def l3_code(
         edit_deadline = min(20, max(8, max_steps // 4))
         read_budget = max(5, edit_deadline - 2)
 
-    spec_text = "" if is_incremental_fix else (paths["spec"].read_text(encoding="utf-8") if paths["spec"].exists() else "")
-    hard_rules = "" if is_incremental_fix else extract_hard_rules(spec_text, min(900, int(cfg.get("spec_hard_rules_max_chars", 900))))
-    memory = "" if is_incremental_fix else load_memory(root, max_chars=min(900, int(cfg.get("memory_max_chars", 900))), task=task)
-    memory_block = f"[项目避坑铁律]\n{memory}\n" if memory else ""
-    skill_rules = "" if is_incremental_fix else load_role_playbooks("l3", task=task, stacks=cfg.get("stacks", []), is_retry=bool(feedback), max_chars=800)
-    skill_block = f"[本任务专项技能规范]\n{skill_rules}\n" if skill_rules else ""
-    ledger = "" if is_incremental_fix else format_attempt_ledger(hist, exclude_latest=bool(feedback))
+    tasks_for_css_check = all_tasks
+    if tasks_for_css_check is None and not use_lean_prompt and paths["tasks"].exists():
+        try:
+            raw_tasks = json.loads(paths["tasks"].read_text(encoding="utf-8"))
+            if isinstance(raw_tasks, list):
+                tasks_for_css_check = raw_tasks
+        except Exception:
+            tasks_for_css_check = None
+    defer_css = (not use_lean_prompt) and _task_has_pending_downstream_css(task, tasks_for_css_check)
 
-    impl_steps = [] if is_incremental_fix else (task.get("implementation_steps") or [])
+    task_files_list = [str(f) for f in (task.get("files") or [])]
+    touches_ui = any(Path(f).suffix.lower() in (_UI_COMPONENT_EXTS | _UI_STYLE_EXTS) for f in task_files_list)
+    spec_text = "" if use_lean_prompt else (paths["spec"].read_text(encoding="utf-8") if paths["spec"].exists() else "")
+    hard_rules = "" if use_lean_prompt else extract_hard_rules(
+        spec_text,
+        min(900, int(cfg.get("spec_hard_rules_max_chars", 900))),
+        mode="ui" if touches_ui else "review",
+    )
+    memory = "" if use_lean_prompt else load_memory(root, max_chars=min(900, int(cfg.get("memory_max_chars", 900))), task=task)
+    memory_block = f"[项目避坑铁律]\n{memory}\n" if memory else ""
+    skill_rules = "" if use_lean_prompt else load_role_playbooks(
+        "l3",
+        task=task,
+        stacks=cfg.get("stacks", []),
+        is_retry=bool(feedback),
+        max_chars=1100,
+        defer_css_to_downstream=defer_css,
+    )
+    skill_block = f"[本任务专项技能规范]\n{skill_rules}\n" if skill_rules else ""
+    ledger = "" if use_lean_prompt else format_attempt_ledger(hist, exclude_latest=bool(feedback))
+
+    impl_steps = [] if use_lean_prompt else (task.get("implementation_steps") or [])
     impl_steps_block = ""
     if impl_steps:
         impl_steps_block = "- 推荐实现步骤：\n" + "\n".join(f"  {s}" for s in impl_steps) + "\n"
 
-    self_test_rule = _build_l3_self_test_instruction(task)
+    task_files_list, eff_task_vcmd, task_for_prompt, self_test_rule = _prepare_task_verify_context(root, task)
     error_ctx_block = (
         extract_error_code_context(
             root,
@@ -9435,12 +10465,12 @@ def l3_code(
             candidate_files=[rel for _, rel in existing_changed] + list(task.get("files") or []),
             max_chars=2200,
         )
-        if is_incremental_fix
+        if use_lean_prompt
         else ""
     )
     skeleton_block = (
         build_code_skeleton_index(root, task, max_chars=450, only_paths=[rel for _, rel in existing_changed[:5]], min_lines_for_symbols=250)
-        if is_incremental_fix
+        if use_lean_prompt
         else build_code_skeleton_index(root, task, max_chars=1200)
     )
     big_files_note = big_file_hint(root, task, int(cfg.get("big_file_lines", 1500)))
@@ -9474,14 +10504,15 @@ def l3_code(
 - 任务：[{task['id']}] {task['title']}
 - 当前已改文件：{changed_preview}
 {f"- 改动统计：{chr(10)}{diff_stat.strip()[:300]}{chr(10)}" if diff_stat.strip() else ""}- 允许修改的文件（严禁改其他文件）：{task['files']}
-- 验收命令：{task['verify_cmd']}
+- 验收命令：{task_for_prompt['verify_cmd']}
 - 第 1~{read_budget} 步按诊断定位报错行号，第 {edit_deadline} 步前直接 `edit_file`/`apply_patch` 修根因；除报错指定的 `failures/*.log` 外严禁翻 `.ai/`；严禁用 `python - <<'PY'` 反复改文件。
 - {self_test_rule}{f"{chr(10)}{chr(10)}{error_ctx_block.strip()}" if error_ctx_block else ""}"""
-    elif is_incremental_fix:
+    elif is_incremental_fix or is_max_steps_resume:
         _, diff_stat, _ = sh(["git", "diff", "--stat"], cwd=root)
         changed_preview = ", ".join(rel for _, rel in existing_changed[:8])
-        # 第 2 轮+ 极简纯修错模式：不重灌全量蓝图、Playbook、避坑长文与旧历史账本；
-        # 仅在 L2 内容/体验验收打回时附简短验收标准，其余单测/R/边界打回 100% 聚焦修错省 Token！
+        # 第 2 轮+ 极简纯修错 / 撞步数精简续修模式：
+        # 不重灌 4500 字通用蓝图/Playbook/避坑长文与旧历史账本；
+        # 若上轮因撞步数提前结束（is_max_steps_resume），强制保留完整验收标准 + 设计契约防漏需求！
         top_fix_parts: list[str] = []
         if l2_plan and l2_plan.strip():
             top_fix_parts.append(f"[📋 上级指定的精准修复方案（请严格按此执行）]\n{l2_plan.strip()}")
@@ -9491,12 +10522,29 @@ def l3_code(
                 top_fix_parts.append("[🚨 强制止损：连续倒在相同验证错误，严禁原样重提！第一步直接定位报错行号修根因并亲跑验收确认全绿]")
             top_fix_parts.append(f"[🚨 本轮首要任务：必须修复以下打回 / 报错]\n{model_feedback}")
         top_fix_block = "\n\n".join(top_fix_parts)
-        l2_criteria_block = (
-            f"\n\n[验收标准参考（L2 内容验收对齐用）]\n{str(task.get('criteria') or '')[:400]}"
-            if last_stage == "l2_review" and task.get("criteria")
-            else ""
-        )
-        prompt = f"""你是精准排错工程师（极简纯修错模式）。工作区已保留上一轮代码，**严禁推倒重写、严禁通读无关文件，只针对下方报错做最小精确修复并跑通验收！**
+        if is_max_steps_resume:
+            spec_exc = str(task.get("spec_excerpt") or "").strip()
+            spec_part = f"\n- 详细设计与接口契约：{spec_exc}" if spec_exc else ""
+            l2_criteria_block = (
+                f"\n\n[🎯 上轮撞步数续修必核（请核对是否有未补完功能，严禁遗漏需求）]\n"
+                f"- 完整验收标准：{str(task.get('criteria') or '')}{spec_part}"
+            )
+            role_lead = (
+                "你是精准排错与续修工程师（撞步数精简续修模式）。"
+                "上一轮已修改目标文件并保留在工作区，但因达到步数上限提前中止；"
+                "**严禁推倒重写已完成部分、严禁通读无关文件**，请结合下方报错与完整验收标准补齐缺口并跑通验收！"
+            )
+        else:
+            l2_criteria_block = (
+                f"\n\n[验收标准参考（L2 内容验收对齐用）]\n{str(task.get('criteria') or '')[:400]}"
+                if last_stage == "l2_review" and task.get("criteria")
+                else ""
+            )
+            role_lead = (
+                "你是精准排错工程师（极简纯修错模式）。"
+                "工作区已保留上一轮代码，**严禁推倒重写、严禁通读无关文件，只针对下方报错做最小精确修复并跑通验收！**"
+            )
+        prompt = f"""{role_lead}
 
 {top_fix_block}
 
@@ -9505,15 +10553,27 @@ def l3_code(
 - 任务：[{task['id']}] {task['title']}
 - 当前已改文件：{changed_preview}
 {f"- 改动统计：{chr(10)}{diff_stat.strip()[:300]}{chr(10)}" if diff_stat.strip() else ""}- 允许修改的文件（严禁改其他文件）：{task['files']}
-- 验收命令：{task['verify_cmd']}
-- 第 1~{read_budget} 步按报错行号精准定位，第 {edit_deadline} 步前直接 `edit_file`/`apply_patch` 修复；除报错指定的 `failures/*.log` 外严禁翻 `.ai/`；严禁用 `python - <<'PY'` 反复改文件或插 `print()`；后台服务须重定向全部句柄（`nohup <cmd> </dev/null >/tmp/svc.log 2>&1 &`）。
+- 验收命令：{task_for_prompt['verify_cmd']}
+- 第 1~{read_budget} 步按报错行号精准定位，第 {edit_deadline} 步前直接 `edit_file`/`apply_patch` 修复（同文件多处改动可用 `edits` 数组 1 步原子完成）；除报错指定的 `failures/*.log` 外严禁翻 `.ai/`；严禁用 `python - <<'PY'` 反复改文件或插 `print()`；后台服务须重定向全部句柄（`nohup <cmd> </dev/null >/tmp/svc.log 2>&1 &`）。
 - {self_test_rule}{f"{chr(10)}{chr(10)}{error_ctx_block.strip()}" if error_ctx_block else ""}{f"{chr(10)}{chr(10)}{skeleton_block.strip()}" if skeleton_block else ""}{l2_criteria_block}"""
     else:
+        need_bg_svc_hint = bool(
+            re.search(
+                r"\b(?:uvicorn|fastapi|flask|django|server|express|vite|next|http|service|daemon)\b",
+                f"{' '.join(cfg.get('stacks', []))} {task.get('verify_cmd', '')} {' '.join(task_files_list)}",
+                re.IGNORECASE,
+            )
+        )
+        bg_svc_line = (
+            "- **防后台服务卡死管道**：若需在 shell 启动后台服务（如 uvicorn/vite/node server），**必须重定向全部句柄**（`nohup <cmd> </dev/null >/tmp/svc.log 2>&1 &`），防止占住管道超时。\n"
+            if need_bg_svc_hint
+            else ""
+        )
         budget_block = (
             f"[🚨 硬性步数预算：共 {max_steps} 步{big_inline}，到点强杀]\n"
-            "- **第 1~8 步（合并读取）**：把 `grep -n`/`sed -n` 合并到 1~2 条命令或 `read_file`（大文件单次可读 300~400 行），严禁碎片化几十次小切片、严禁 `git log`/`git show` 考古；除报错指定的 `failures/*.log` 外严禁翻 `.ai/`。\n"
-            "- **第 10 步前必须动刀或收口**：看清核心签名后立刻用 `edit_file`/`apply_patch`/`write_file` 落盘初版并补测试；**严禁用 `python - <<'PY'` 脚本反复零敲碎打改文件或插入临时 `print()` 调试**，严禁在仓库内建 `*.tmp.*` 或在 `/tmp` 做变异测试。若本任务属于「核查/清理/回归」类且经实测验收命令确认当前代码已 100% 满足全部要求、确实零缺口，直接停止调工具并输出核查结论（注明 `NO_CHANGES_NEEDED`）；若发现验收报错的根因文件完全在白名单之外（例如属于下游未完成任务的测试/文件），立即停止搜索并输出 `BLOCKED_OUT_OF_SCOPE: <根因与冲突文件>`，系统会自动调整任务编排！\n"
-            "- **防后台服务卡死管道**：若需在 shell 启动/重启后台服务（如 ComfyUI/uvicorn/vite），**必须重定向全部句柄**（`nohup <cmd> </dev/null >/tmp/svc.log 2>&1 &`），否则会占住管道导致 90s 超时强杀。\n"
+            "- **第 1~8 步（精准读取）**：优先用内置读/搜文件工具（大文件按 200~260 行分片读取，严禁碎片化几十次小切片或 `git log`/`git show` 考古；除报错指定的 `failures/*.log` 外严禁翻 `.ai/`）。\n"
+            "- **第 10 步前必须动刀或收口**：看清签名后立刻用内置文件编辑工具落地代码与测试（同文件多处改动尽量合并 1 步完成；严禁用 `python - <<'PY'` 反复改文件、插临时 `print()` 或建 `*.tmp.*`）。若核查类任务实测已 100% 达标且零缺口，直接停工具回复结论并注明 `NO_CHANGES_NEEDED`；若验收报错根因完全在白名单外（如归属下游任务的文件/测试），立即停工具并回复 `BLOCKED_OUT_OF_SCOPE: <根因与冲突文件路径>`。\n"
+            f"{bg_svc_line}"
             f"- **高效自测**：{self_test_rule}"
         )
         lead_fix = ""
@@ -9545,7 +10605,7 @@ def l3_code(
 - 详细设计与接口契约：{task.get('spec_excerpt') or '见全局硬规范'}
 {impl_steps_block}- 允许修改/新建的文件（严禁改动其他文件）：{task['files']}
 - 建议先阅读的参考文件：{task.get('context_files', [])}
-- 最终门禁验收命令（全量回归由门禁自动跑）：{task['verify_cmd']}
+- 最终门禁验收命令（全量回归由门禁自动跑）：{task_for_prompt['verify_cmd']}
 {f"{chr(10)}{skeleton_block}" if skeleton_block else ""}"""
         if ledger:
             prompt += f"\n{ledger}\n"
@@ -9749,7 +10809,7 @@ def l2_direct_fix(root: Path, cfg: dict[str, Any], task: dict[str, Any], feedbac
     model_feedback = feedback_for_model(root, task, feedback)
     _, diff_stat, _ = sh(["git", "diff", "--stat"], cwd=root)
     changed_preview = ", ".join(rel for _, rel in changed[:8]) or "（尚未产生改动）"
-    self_test_rule = _build_l3_self_test_instruction(task)
+    task_files_list, eff_task_vcmd, task_for_prompt, self_test_rule = _prepare_task_verify_context(root, task)
 
     extra_blocks: list[str] = []
     if incomplete_work:
@@ -9773,7 +10833,7 @@ def l2_direct_fix(root: Path, cfg: dict[str, Any], task: dict[str, Any], feedbac
 - 任务：[{task['id']}] {task['title']}
 - 当前已改文件：{changed_preview}
 {f"- 改动统计：{chr(10)}{diff_stat.strip()[:300]}{chr(10)}" if diff_stat.strip() else ""}- 允许修改的文件（严禁改动其他文件）：{task['files']}
-- 验收命令：{task['verify_cmd']}
+- 验收命令：{eff_task_vcmd or task['verify_cmd']}
 - 纪律：直接采信上方报错定位对 `{task['files']}` 做最小精确补丁，严禁翻 `.ai/` 或重写无关注释；后台服务须重定向句柄（`nohup <cmd> </dev/null >/tmp/svc.log 2>&1 &`）；{self_test_rule}{extra_section}"""
     code, out, err = run_cli(
         cfg["l2_cmd"], prompt, cwd=root, role="L2-fix", task_id=task["id"], detail="L2 亲自下场极简修错",
@@ -9801,6 +10861,15 @@ def kimi_review(
     ev_block = f"\n[真实浏览器运行现场证据（Playwright 无头巡检）]\n{runtime_evidence}\n" if runtime_evidence else ""
     img_paths = resolve_attached_images(root, screenshot_paths)
     img_block = format_images_prompt_block(root, img_paths, purpose="visual_audit")
+    touches_ui = bool(img_paths) or any(
+        Path(str(f)).suffix.lower() in (_UI_COMPONENT_EXTS | _UI_STYLE_EXTS)
+        for f in (task.get("files") or [])
+    )
+    ui_check_clause = (
+        "、以及界面与交互硬伤（文字粘连、乱折行、按钮隐身、表单霸屏、死留白或缺关键操作入口）"
+        if touches_ui
+        else ""
+    )
     prompt = f"""你是独立终审工程师。本次代码由 **L2 亲自下场修改**，你在全新会话中独立审查其代码质量、功能内容与实际效果是否完全达标。
 
 任务：[{task['id']}] {task['title']}
@@ -9810,10 +10879,13 @@ def kimi_review(
 {diff_text}
 
 审查铁律：
-1. **默认只基于上方 Diff（及附带真实截图）审查**；仅当你怀疑 Diff 引用了不存在的字段/函数（例如后端接口返回键）时，**最多允许 2~3 次精准 `grep`/读文件核实**，拿到确切证据立刻给结论，**严禁反复自我怀疑复核、严禁运行测试/构建命令、严禁翻查 `git log` 或无关文件**。
-2. 重点判断代码逻辑是否严谨、功能与视觉/交互体验是否符合预期且真正好用。
-3. 只输出一个合法 JSON 对象：
-{{"approved": true或false, "reason": "具体通过或打回理由", "lesson": "值得后续任务避坑的规则（≤1句），没有则留空"}}"""
+1. **默认只基于上方 Diff（及附带真实截图）审查**；仅当你怀疑 Diff 引用了不存在的字段/函数时，**最多允许 2~3 次精准核实**，拿到确切证据立刻给结论，**严禁反复复核、严禁运行测试/构建、严禁翻查 `git log` 或仅为查行号额外翻读文件**。
+2. **分级标准**：
+   - **P0/P1 必拦**：功能缺失、逻辑 Bug、异常崩溃、未满足验收标准、违背项目避坑铁律{ui_check_clause}；
+   - **P2 放行**：纯主观命名风格偏好、注释多少、或给已覆盖逻辑硬凑边缘防御单测，不得仅因 P2 偏好打回返工。
+3. 若打回，`reason` 须按 `[文件名 / 函数或组件名] 缺陷 → 最小改法` 逐条写清，方便直接定位修改。
+4. 只输出一个合法 JSON 对象：
+{{"approved": true或false, "reason": "具体通过或打回理由", "lesson": "仅当发现可跨任务复用的架构/环境/契约铁律时写 1 句，一次性任务细节留空"}}"""
     code, out, err = run_cli(
         cfg["final_review_cmd"], prompt, cwd=root, role="Kimi-review", task_id=task["id"],
         detail="L2 亲自改码，由独立终审会话复核",
@@ -10103,24 +11175,48 @@ def _deepseek_direct_json_chat(
         body["response_format"] = {"type": "json_object"}
     if "reasoner" not in model.lower():
         body["temperature"] = 0.1
-    payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        body["max_tokens"] = 8192
 
     t0 = time.monotonic()
     print(f"  ⚡ [{role} | deepseek-api:{model}] ({task_id}) {detail or '零工具 JSON 直连审查中'}...", flush=True)
-    req = urllib.request.Request(
-        endpoint,
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-            "User-Agent": "ai-team-workflow/1.0",
-        },
-        method="POST",
-    )
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+        "User-Agent": "ai-team-workflow/1.0",
+    }
     timeout_s = min(180, int(cfg.get("review_timeout_s", 180)))
+    raw, http_code, err_text = _deepseek_http_post_with_retry(
+        endpoint,
+        headers,
+        body,
+        timeout_s=timeout_s,
+        role=role,
+        model=model,
+        task_id=task_id,
+    )
+    if raw is None:
+        dur = round(time.monotonic() - t0, 2)
+        if http_code in (401, 402) or is_quota_error("", err_text):
+            print(f"  ✗ [{role} | deepseek-api:{model}] ({task_id}) 鉴权/余额异常 ({dur}s): {err_text}", flush=True)
+            return 1, "", err_text
+        has_cli = bool(eff_cmd and resolve_cli_binary(str(eff_cmd[0])))
+        if has_cli and not cfg.get("use_native_deepseek_agent", True):
+            print(f"  ⚠️ [{role} | deepseek-api] 重试后仍不可用（{err_text[:120]}），自动回退外部 CLI...", flush=True)
+            return None
+        full_err = f"DeepSeek API 调用失败 ({dur}s): {err_text}"
+        print(f"  ✗ [{role} | deepseek-api:{model}] ({task_id}) {full_err}", flush=True)
+        record_central_error(
+            root,
+            kind="cli_error",
+            task_id=task_id,
+            stage=role,
+            model=f"deepseek · {model}",
+            exit_code=1,
+            summary=full_err[:200],
+            detail=full_err,
+        )
+        return 1, "", full_err
     try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
         data = json.loads(raw)
         content = str((((data.get("choices") or [{}])[0]).get("message") or {}).get("content") or "").strip()
         dur = round(time.monotonic() - t0, 2)
@@ -10161,22 +11257,11 @@ def _deepseek_direct_json_chat(
             task_id=task_id,
         )
         return 0, content, ""
-    except urllib.error.HTTPError as exc:
-        dur = round(time.monotonic() - t0, 2)
-        err_body = ""
-        try:
-            err_body = exc.read().decode("utf-8", errors="replace")[:500]
-        except Exception:
-            pass
-        err_text = f"HTTP {exc.code}: {err_body or exc.reason}"
-        if exc.code in (401, 402) or is_quota_error("", err_text):
-            print(f"  ✗ [{role} | deepseek-api:{model}] ({task_id}) 鉴权/余额异常 ({dur}s): {err_text}", flush=True)
-            return 1, "", err_text
-        print(f"  ⚠️ [{role} | deepseek-api] 直连返回 {exc.code}，自动回退 CLI...", flush=True)
-        return None
     except Exception as exc:
-        print(f"  ⚠️ [{role} | deepseek-api] 直连不可用（{exc}），自动回退 CLI...", flush=True)
-        return None
+        dur = round(time.monotonic() - t0, 2)
+        full_err = f"DeepSeek JSON 响应解析失败 ({dur}s): {exc}"
+        print(f"  ✗ [{role} | deepseek-api:{model}] ({task_id}) {full_err}", flush=True)
+        return 1, "", full_err
 
 
 def _direct_json_chat(
@@ -10303,8 +11388,8 @@ def _r_code_review_chunk(root: Path, cfg: dict[str, Any], task: dict[str, Any], 
     """【R 代码检查员（只读）】审查一个无损 Diff 分段；固定 system 前缀以最大化命中 KV Cache。"""
     paths = ai_paths(root)
     spec_text = paths["spec"].read_text(encoding="utf-8") if paths["spec"].exists() else ""
-    hard_rules = extract_hard_rules(spec_text, 1000)
-    r_playbook = load_role_playbooks("r", task=task, max_chars=600)
+    hard_rules = extract_hard_rules(spec_text, 1000, mode="review")
+    r_playbook = load_role_playbooks("r", task=task, max_chars=850)
     r_pb_block = f"\n[代码审计专项清单]\n{r_playbook}\n" if r_playbook else ""
     proj_lessons = load_memory(root, max_chars=600, task=task)
     lessons_block = f"\n[项目避坑铁律（审查必核，违背须打回）]\n{proj_lessons}\n" if proj_lessons else ""
@@ -10697,7 +11782,7 @@ def l2_review(
     """【L2 内容与效果验收官】在 R 通过代码检查后，审核功能内容与实际效果。
     P1 工单交接：传入上一轮打回账本 + R 简短事实结论 + 可选 Playwright 运行证据与真实渲染截图（看图视觉验收）。
     """
-    l2_pb = load_role_playbooks("l2", task=task, max_chars=700)
+    l2_pb = load_role_playbooks("l2", task=task, max_chars=850)
     l2_pb_block = f"\n[前端与体验验收标准]\n{l2_pb}\n" if l2_pb else ""
     proj_lessons = load_memory(root, max_chars=600, task=task)
     lessons_block = f"\n[项目避坑铁律（验收必核，违背须打回）]\n{proj_lessons}\n" if proj_lessons else ""
@@ -10709,8 +11794,17 @@ def l2_review(
     ev_block = f"\n[真实浏览器运行现场证据（Playwright 无头巡检，0 Token 实测）]\n{runtime_evidence}\n" if runtime_evidence else ""
     img_paths = resolve_attached_images(root, screenshot_paths)
     img_block = format_images_prompt_block(root, img_paths, purpose="visual_audit")
+    touches_ui = bool(img_paths) or any(
+        Path(str(f)).suffix.lower() in (_UI_COMPONENT_EXTS | _UI_STYLE_EXTS)
+        for f in (task.get("files") or [])
+    )
+    p1_ui_desc = (
+        "、以及明显的视觉与交互硬伤（文字粘连、乱折行、按钮隐身、表单霸屏、白底套白框、死留白、滚动条错位、缺关键按钮或交互不顺手）"
+        if touches_ui
+        else ""
+    )
     prompt = f"""你是产品内容与交付效果验收官（L2 管理层）。
-代码质量与单测已经由代码检查员 R 审核通过；你的核心职责是**审核内容、产品效果、视觉呈现与易用性**，带领小 AI 做出真正能让人使用、好用且好看的项目。
+代码质量与单测已经由代码检查员 R 审核通过；你的核心职责是**审核功能内容、产品体验与实际效果**，确保交付物完整、可靠、真正好用。
 {l2_pb_block}{spec_block}{lessons_block}{ledger_block}{r_block}{ev_block}{img_block}
 任务：[{task['id']}] {task['title']}
 预期效果与验收标准：{task['criteria']}
@@ -10719,11 +11813,13 @@ def l2_review(
 {diff_text}
 
 验收铁律：
-1. **默认只基于上方 Diff（及附带的真实渲染截图）审查**；仅当你怀疑 Diff 引用了不存在的字段/函数时，**最多允许 2~3 次精准核实**，查到即停；严禁反复复核、严禁运行测试/构建、严禁执行 `git log` 翻查旧 commit。
-2. 重点判断：本次实现的**功能内容、交互逻辑、视觉排版（若附带截图请肉眼检查文字粘连、乱折行、表单霸屏、白底套白框、死留白与滚动条错位）、输出/错误提示**是否真正好用、完整、不敷衍？
-3. 若发现功能或视觉体验存在明显缺陷，直接打回并给出清晰的修正方向。
+1. **默认只基于上方 Diff（及附带的真实渲染截图）审查**；仅当你怀疑 Diff 引用了不存在的字段/函数时，**最多允许 2~3 次精准核实**，查到即停；严禁反复复核、严禁运行测试/构建、严禁翻查 `git log` 或仅为查精确行号额外翻读文件。
+2. **明确分级标准**：
+   - **P0/P1 必拦**：功能遗漏、核心行为与验收标准不符、错误提示/状态流转不完整或敷衍实现、违背避坑铁律{p1_ui_desc}；
+   - **P2 放行**：纯主观变量命名偏好、注释多少、或给已充分覆盖的逻辑硬凑罕见防御单测，不得仅因 P2 偏好打回返工。
+3. **精准打回格式**：若打回，`reason` 须依据 Diff 按 `[文件名 / 函数或组件名] 缺陷 → 最小改法` 逐条列清，让执行层下一轮一步到位修好。
 4. 只输出一个合法 JSON 对象：
-{{"approved": true或false, "reason": "具体通过或打回理由（聚焦功能内容、视觉与实际效果）", "lesson": "若发现了值得后续任务避坑的环境/架构/产品规则则写1句，否则留空"}}"""
+{{"approved": true或false, "reason": "具体通过或打回理由", "lesson": "仅当发现可跨任务复用的架构/环境/契约铁律时写 1 句，一次性任务细节留空"}}"""
 
     code, out, err, _ = run_l2_cli(
         cfg, prompt, cwd=root, role="L2-review", task_id=task["id"],
@@ -10821,7 +11917,8 @@ def kimi_escalate(root: Path, cfg: dict[str, Any], task: dict[str, Any], last_fe
 
 
 def save_tasks(root: Path, tasks: list[dict[str, Any]]) -> None:
-    ai_paths(root)["tasks"].write_text(json.dumps(tasks, ensure_ascii=False, indent=2), encoding="utf-8")
+    with _STATE_LOCK:
+        _atomic_write_text(ai_paths(root)["tasks"], json.dumps(tasks, ensure_ascii=False, indent=2))
 
 
 def dependencies_ready(task: dict[str, Any], status_map: dict[str, str]) -> tuple[bool, list[str]]:
@@ -11265,17 +12362,44 @@ def print_report(root: Path, since_iso: Optional[str] = None, header: str = "AI 
     total_s = 0.0
     total_in_chars = 0
     total_out_chars = 0
+    total_tokens = 0
+    api_tokens = 0
+    api_cost_cny = 0.0
+    has_api_usage = False
+    has_subscription = False
     for ev in events:
         r = str(ev.get("role", "unknown"))
-        st = role_stats.setdefault(r, {"calls": 0, "duration": 0.0, "in_chars": 0, "out_chars": 0})
+        st = role_stats.setdefault(
+            r,
+            {"calls": 0, "duration": 0.0, "in_chars": 0, "out_chars": 0, "tokens": 0, "api_cost": 0.0},
+        )
         st["calls"] += 1
         dur = float(ev.get("duration_s", 0.0))
+        in_c = int(ev.get("prompt_chars", 0) or 0)
+        out_c = int(ev.get("output_chars", 0) or 0)
         st["duration"] += dur
-        st["in_chars"] += int(ev.get("prompt_chars", 0))
-        st["out_chars"] += int(ev.get("output_chars", 0))
+        st["in_chars"] += in_c
+        st["out_chars"] += out_c
         total_s += dur
-        total_in_chars += int(ev.get("prompt_chars", 0))
-        total_out_chars += int(ev.get("output_chars", 0))
+        total_in_chars += in_c
+        total_out_chars += out_c
+
+        ev_tok = int(ev.get("est_tokens", 0) or 0)
+        if ev_tok <= 0:
+            ev_tok = int(ev.get("input_tokens", 0) or 0) + int(ev.get("output_tokens", 0) or 0)
+        if ev_tok <= 0:
+            ev_tok = (in_c + out_c) // 3
+        st["tokens"] += ev_tok
+        total_tokens += ev_tok
+        billing = str(ev.get("billing") or "")
+        if str(ev.get("token_source") or "") == "api" or billing == "api":
+            has_api_usage = True
+            api_tokens += ev_tok
+            c_cny = float(ev.get("cost_cny", 0.0) or 0.0)
+            api_cost_cny += c_cny
+            st["api_cost"] += c_cny
+        elif billing == "subscription":
+            has_subscription = True
 
     print(f"\n================ {header} ================")
     if paths["tasks"].exists():
@@ -11287,12 +12411,19 @@ def print_report(root: Path, since_iso: Optional[str] = None, header: str = "AI 
     if not events:
         print("调用统计：暂无记录")
     else:
-        est_tokens = (total_in_chars + total_out_chars) // 3
-        print(f"调用总计：{len(events)} 次 | 总耗时 {total_s:.1f}s | 估算消耗约 {est_tokens:,} tokens（按字符粗估）")
+        if has_api_usage:
+            sub_note = "（订阅模型另计）" if has_subscription else ""
+            cost_part = f" | 按量 API 实付约 ¥{api_cost_cny:.4f}{sub_note}"
+            tok_label = f"总计 {total_tokens:,} tokens（API 精确 {api_tokens:,}）"
+        else:
+            cost_part = ""
+            tok_label = f"估算消耗约 {total_tokens:,} tokens（按字符粗估）"
+        print(f"调用总计：{len(events)} 次 | 总耗时 {total_s:.1f}s | {tok_label}{cost_part}")
         for role, st in sorted(role_stats.items()):
+            cost_s = f" | ¥{st['api_cost']:.4f}" if st["api_cost"] > 0 else ""
             print(
                 f"  - {role:12s}: {int(st['calls']):2d} 次 | {st['duration']:6.1f}s | "
-                f"in={int(st['in_chars']):,} chars / out={int(st['out_chars']):,} chars"
+                f"{int(st['tokens']):,} tok{cost_s}"
             )
     print("================================================\n")
 
@@ -11317,7 +12448,7 @@ def save_checkpoint(
             "esc_stage": esc_stage,
             "ts": now_iso(),
         }
-        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        _atomic_write_text(p, json.dumps(data, ensure_ascii=False, indent=2))
     except Exception:
         pass
 
@@ -11689,10 +12820,11 @@ def execute_all(
                     print("  ⏩ [断点续接] 保留上次写到一半的代码，已注入断点续接指令继续完成编码...", flush=True)
 
             def _consult_coordinator(issue_text: str) -> tuple[str, str]:
-                """只在确定性检查发现异常时调用协调员（每任务限 2 次且同一问题不重复咨询）。
+                """只在确定性检查发现异常时调用协调员（每任务最多自动调整编排 2 次，同问题不重复咨询；
+                协调员判定为 code_defect 且未改动编排时不扣编排修改额度，避免误报耗尽额度导致后续误熔断）。
                 返回 (outcome, message)：outcome ∈ updated|retry_gate|code_defect|retry_l3|human_needed。"""
                 nonlocal feedback
-                st = coordinator_state.setdefault(t["id"], {"count": 0, "sigs": []})
+                st = coordinator_state.setdefault(t["id"], {"count": 0, "defect_count": 0, "sigs": []})
                 sig_now = hashlib.sha1(issue_text.encode("utf-8")).hexdigest()[:12]
                 if sig_now in st["sigs"]:
                     return "human_needed", (
@@ -11704,12 +12836,19 @@ def execute_all(
                         "【需人工介入】本任务环境/编排问题超过协调员自动处理上限（2 次），"
                         "请人工检查验收命令、依赖与任务编排。"
                     )
-                st["count"] = int(st["count"]) + 1
+                if int(st.get("defect_count", 0)) >= 3:
+                    return "human_needed", (
+                        "【需人工介入】协调员已连续 3 次核实问题属于代码实现缺陷而非任务编排问题，不再重复调用协调员。"
+                    )
                 st["sigs"].append(sig_now)
                 print("  🧭 [环境/编排协调员] 确定性检查发现异常，调用独立 Kimi 会话协调（不修改业务代码、不调用 L1）...", flush=True)
                 t_c0 = time.monotonic()
                 decision = run_coordinator(root, cfg, t, issue_text, all_tasks=tasks)
                 outcome, msg = apply_coordinator_decision(decision, t, root)
+                if outcome in ("retry_l3", "code_defect"):
+                    st["defect_count"] = int(st.get("defect_count", 0)) + 1
+                else:
+                    st["count"] = int(st["count"]) + 1
                 record_flow_step(
                     root, t["id"], t["title"], round_no, "coordinator", "环境/编排协调员", "Kimi",
                     "ok" if outcome in ("updated", "retry_l3", "code_defect") else ("warn" if outcome == "retry_gate" else "reject"),
@@ -11815,7 +12954,7 @@ def execute_all(
                 code_model = command_display_name(selected_cmd, cfg, selected_role)
                 record_flow_step(root, t["id"], t["title"], round_no, "l3_code", "L2方案→L3执行", code_model, "running", summary="按 L2 方案执行修复中...", detail=l2_plan_text)
                 hit_max_steps, plan_notes, l3_quota_err = l3_code(
-                    root, cfg, t, feedback, l2_plan=l2_plan_text, prefer_standard_l3=True, prev_incomplete=round_prev_incomplete
+                    root, cfg, t, feedback, l2_plan=l2_plan_text, prefer_standard_l3=True, prev_incomplete=round_prev_incomplete, all_tasks=tasks
                 )
                 record_flow_step(
                     root, t["id"], t["title"], round_no, "l3_code", "L2方案→L3执行", code_model,
@@ -11870,7 +13009,7 @@ def execute_all(
                         code_model = command_display_name(selected_cmd, cfg, selected_role)
                         record_flow_step(root, t["id"], t["title"], round_no, "l3_code", "L1方案→L3执行", code_model, "running", summary="按 L1 (agy) 方案执行修复中...", detail=plan_txt)
                         hit_max_steps, plan_notes, l3_quota_err = l3_code(
-                            root, cfg, t, feedback, l2_plan=plan_txt, prefer_standard_l3=True, prev_incomplete=round_prev_incomplete
+                            root, cfg, t, feedback, l2_plan=plan_txt, prefer_standard_l3=True, prev_incomplete=round_prev_incomplete, all_tasks=tasks
                         )
                         record_flow_step(
                             root, t["id"], t["title"], round_no, "l3_code", "L1方案→L3执行", code_model,
@@ -11908,7 +13047,7 @@ def execute_all(
                 code_model = command_display_name(sel_cmd, cfg, sel_role) + ("（云端排错）" if sel_cloud else "")
                 l3_label = "L3 排错" if sel_cloud else "L3 编码"
                 record_flow_step(root, t["id"], t["title"], round_no, "l3_code", l3_label, code_model, "running", summary="云端模型定位并修复上一轮问题..." if sel_cloud else "正在编写与自测代码...")
-                hit_max_steps, plan_notes, l3_quota_err = l3_code(root, cfg, t, feedback, prefer_standard_l3=force_std_l3, prev_incomplete=round_prev_incomplete)
+                hit_max_steps, plan_notes, l3_quota_err = l3_code(root, cfg, t, feedback, prefer_standard_l3=force_std_l3, prev_incomplete=round_prev_incomplete, all_tasks=tasks)
                 if sel_role == "L3-kimi" and last_l3_run_tag(t["id"]) == "L3-fix":
                     actor = "L3"
                     fb_cmd = list(cfg.get("l3_deepseek_cmd") or cfg.get("l3_retry_cmd") or DEFAULT_CONFIG["l3_cmd"])
@@ -12057,6 +13196,19 @@ def execute_all(
             last_run_info = get_last_l3_run(t["id"])
             is_oos, oos_report = _is_out_of_scope_report(last_run_info)
             if is_oos:
+                in_scope_oos = _oos_report_only_mentions_allowed_files(oos_report, t.get("files", []))
+                if in_scope_oos:
+                    local_oos_msg = (
+                        f"你上报 BLOCKED_OUT_OF_SCOPE 提及的文件 {in_scope_oos} 已在当前白名单 {t.get('files', [])} 内，"
+                        "无需协调员扩容。请直接在白名单内完成修改并跑通验收命令（无需修改则回复 NO_CHANGES_NEEDED）。"
+                    )
+                    print(f"  ⚡ [0-Token 白名单核实] L3 误报白名单内文件越界（{in_scope_oos}），已直接退回继续修改（不消耗协调员）。", flush=True)
+                    record_flow_step(
+                        root, t["id"], t["title"], round_no, "boundary", "白名单误报拦截", "local", "warn",
+                        summary=f"上报文件 {in_scope_oos[:3]} 已在白名单内，0-Token 直接退回 L3", detail=oos_report,
+                    )
+                    _fail_round("boundary", failure_signature("boundary", local_oos_msg), local_oos_msg, local_oos_msg)
+                    continue
                 print("  🧭 [白名单/编排冲突上报] L3 发现失败根因超出白名单或涉及下游任务，正在自动交由协调员调整编排...", flush=True)
                 oos_issue = (
                     f"【L3 主动上报白名单/任务编排冲突 (BLOCKED_OUT_OF_SCOPE)】\n"
@@ -12199,80 +13351,133 @@ def execute_all(
                     break
                 continue
 
-            # 2. 可选静态检查（0 Token 门禁）
-            lint_cmd = (t.get("lint_cmd") or cfg.get("lint_cmd") or "").strip()
-            if lint_cmd:
-                print(f"  · [门禁 2/3] 运行静态检查：{lint_cmd}", flush=True)
-                lint_timeout_s = max(15, int(cfg.get("lint_timeout_s", 120)))
-                lint_start_wall = time.time()
-                update_live_state(
-                    root,
-                    stage="gates",
-                    role="Gate-lint",
-                    binary="local",
-                    detail=f"运行静态检查：{lint_cmd[:90]}",
-                    started_at=lint_start_wall,
-                    last_activity_at=lint_start_wall,
-                    elapsed_s=0.0,
-                    last_line=f"$ {lint_cmd[:180]}",
-                )
-                record_flow_step(
-                    root, t["id"], t["title"], round_no, "lint", "静态检查", "local", "running",
-                    summary=f"正在运行：{lint_cmd[:100]}",
-                )
-                t_l0 = time.monotonic()
-                lcode, lout, lerr, _ = run_gate_shell(
-                    lint_cmd,
-                    cwd=root,
-                    timeout_s=lint_timeout_s,
-                    on_output=lambda ln: update_live_state(
-                        root, last_activity_at=time.time(), elapsed_s=round(time.monotonic() - t_l0, 1), last_line=ln,
-                    ),
-                    on_heartbeat=lambda el: update_live_state(root, elapsed_s=el),
-                )
-                debug_log(
-                    root,
-                    f"GATE_LINT [{t['id']}] round={round_no} | code={lcode}",
-                    f"cmd={lint_cmd}\n\n[STDOUT]\n{lout}\n\n[STDERR]\n{lerr}",
-                    task_id=t["id"],
-                )
-                if lcode != 0:
-                    full_log = full_failure_log(lout, lerr)
-                    trimmed = trim_failure_log(lout, lerr, 1600)
-                    print(f"  [静态检查未通过] 第 {round_no} 次打回...", flush=True)
+            # 2. 可选静态检查（0 Token 门禁；自动按本任务改动文件增量收窄，避免被老项目无关存量技术债死锁）
+            raw_lint_cmd = (t.get("lint_cmd") or cfg.get("lint_cmd") or "").strip()
+            if raw_lint_cmd:
+                lint_cmd, lint_is_scoped, lint_skip_note = _scope_lint_cmd_to_changed(root, raw_lint_cmd, changed)
+                if lint_is_scoped and not lint_cmd:
+                    print(f"  ✓ [门禁 2/3] {lint_skip_note}", flush=True)
                     record_flow_step(
-                        root, t["id"], t["title"], round_no, "lint", "静态检查", "local", "reject",
-                        duration_s=time.monotonic() - t_l0, summary="静态检查未通过", detail=trimmed,
-                        outcome="rejected", reject_by="静态检查", reject_reason=trimmed[-500:],
+                        root, t["id"], t["title"], round_no, "lint", "静态检查", "local", "ok",
+                        summary=lint_skip_note,
                     )
-                    lint_fb = f"静态检查 `{lint_cmd}` 失败：\n{full_log}"
-                    env_category = classify_failure(full_log)
-                    if env_category in ("environment", "orchestration", "infrastructure"):
-                        # 高置信度环境/编排错误：不消耗 L3 重试次数，交由协调员诊断与安全修复。
-                        verdict = _resolve_env_issue("lint", lint_fb, env_category)
-                        if verdict == "recode":
+                else:
+                    scope_tag = "（增量仅查本任务改动文件）" if lint_is_scoped else ""
+                    print(f"  · [门禁 2/3] 运行静态检查{scope_tag}：{lint_cmd}", flush=True)
+                    lint_timeout_s = max(15, int(cfg.get("lint_timeout_s", 120)))
+                    lint_start_wall = time.time()
+                    update_live_state(
+                        root,
+                        stage="gates",
+                        role="Gate-lint",
+                        binary="local",
+                        detail=f"运行静态检查{scope_tag}：{lint_cmd[:90]}",
+                        started_at=lint_start_wall,
+                        last_activity_at=lint_start_wall,
+                        elapsed_s=0.0,
+                        last_line=f"$ {lint_cmd[:180]}",
+                    )
+                    record_flow_step(
+                        root, t["id"], t["title"], round_no, "lint", "静态检查", "local", "running",
+                        summary=f"正在运行{scope_tag}：{lint_cmd[:100]}",
+                    )
+                    t_l0 = time.monotonic()
+                    lcode, lout, lerr, _ = run_gate_shell(
+                        lint_cmd,
+                        cwd=root,
+                        timeout_s=lint_timeout_s,
+                        on_output=lambda ln: update_live_state(
+                            root, last_activity_at=time.time(), elapsed_s=round(time.monotonic() - t_l0, 1), last_line=ln,
+                        ),
+                        on_heartbeat=lambda el: update_live_state(root, elapsed_s=el),
+                    )
+                    # 安全回退：若增量调用 linter 可执行文件失败（如 127 命令不存在），自动回退执行原始全仓 lint_cmd
+                    if lcode != 0 and lint_is_scoped and (
+                        lcode == 127
+                        or any(k in (lout + "\n" + lerr).lower() for k in ("command not found", "err_pnpm_recursive_exec", "could not determine executable"))
+                    ):
+                        print(f"  ⚠️ [增量静态检查回退] 改用原始静态检查命令：{raw_lint_cmd}", flush=True)
+                        lint_cmd = raw_lint_cmd
+                        lint_is_scoped = False
+                        lcode, lout, lerr, _ = run_gate_shell(
+                            lint_cmd,
+                            cwd=root,
+                            timeout_s=lint_timeout_s,
+                            on_output=lambda ln: update_live_state(
+                                root, last_activity_at=time.time(), elapsed_s=round(time.monotonic() - t_l0, 1), last_line=ln,
+                            ),
+                            on_heartbeat=lambda el: update_live_state(root, elapsed_s=el),
+                        )
+                    debug_log(
+                        root,
+                        f"GATE_LINT [{t['id']}] round={round_no} | code={lcode} | scoped={lint_is_scoped}",
+                        f"cmd={lint_cmd}\n\n[STDOUT]\n{lout}\n\n[STDERR]\n{lerr}",
+                        task_id=t["id"],
+                    )
+                    if lcode != 0:
+                        full_log = full_failure_log(lout, lerr)
+                        # 存量报错归属核验兜底：若 100% 报错均位于本任务未改动且不在白名单内的老文件，透明提示但不死锁
+                        is_pure_legacy, legacy_files = (
+                            _lint_errors_are_all_untouched_legacy(root, full_log, changed, list(t.get("files") or []))
+                            if not lint_is_scoped
+                            else (False, [])
+                        )
+                        if is_pure_legacy:
+                            preview_legacy = ", ".join(legacy_files[:5]) + (f" 等 {len(legacy_files)} 个文件" if len(legacy_files) > 5 else "")
+                            legacy_note = (
+                                f"本任务改动文件 0 报错；全仓静态检查仅在 {len(legacy_files)} 个未改动存量文件报错（{preview_legacy}），"
+                                "已放行当前任务（如需清理全仓旧债，可单独用 Quick 快修一次性修复）"
+                            )
+                            print(f"  ℹ️ [静态检查放行·存量旧债] {legacy_note}", flush=True)
+                            record_flow_step(
+                                root, t["id"], t["title"], round_no, "lint", "静态检查", "local", "ok",
+                                duration_s=time.monotonic() - t_l0,
+                                summary=f"改动文件通过（另有 {len(legacy_files)} 个存量老文件待清理）",
+                                detail=legacy_note,
+                            )
+                        else:
+                            trimmed = trim_failure_log(lout, lerr, 1600)
+                            print(f"  [静态检查未通过] 第 {round_no} 次打回...", flush=True)
+                            record_flow_step(
+                                root, t["id"], t["title"], round_no, "lint", "静态检查", "local", "reject",
+                                duration_s=time.monotonic() - t_l0, summary="静态检查未通过", detail=trimmed,
+                                outcome="rejected", reject_by="静态检查", reject_reason=trimmed[-500:],
+                            )
+                            lint_fb = f"静态检查 `{lint_cmd}` 失败：\n{full_log}"
+                            env_category = classify_failure(full_log)
+                            if env_category in ("environment", "orchestration", "infrastructure"):
+                                # 高置信度环境/编排错误：不消耗 L3 重试次数，交由协调员诊断与安全修复。
+                                verdict = _resolve_env_issue("lint", lint_fb, env_category)
+                                if verdict == "recode":
+                                    continue
+                                if verdict == "resolved":
+                                    _retry_current_gate("gates")
+                                    continue
+                                if verdict.startswith("gate:"):
+                                    _retry_current_gate(verdict.split(":", 1)[1])
+                                    continue
+                                if verdict == "stop":
+                                    break
+                                # verdict == "code"：协调员判定为代码缺陷，走正常 L3 修复流程（计入失败次数）。
+                            stop_reason = _fail_round("lint", failure_signature("lint", full_log), full_log[-200:].replace("\n", " "), lint_fb)
+                            if stop_reason and env_category not in ("environment", "orchestration", "infrastructure"):
+                                human_stop_reason = stop_reason
+                                break
                             continue
-                        if verdict == "resolved":
-                            _retry_current_gate("gates")
-                            continue
-                        if verdict.startswith("gate:"):
-                            _retry_current_gate(verdict.split(":", 1)[1])
-                            continue
-                        if verdict == "stop":
-                            break
-                        # verdict == "code"：协调员判定为代码缺陷，走正常 L3 修复流程（计入失败次数）。
-                    stop_reason = _fail_round("lint", failure_signature("lint", full_log), full_log[-200:].replace("\n", " "), lint_fb)
-                    if stop_reason and env_category not in ("environment", "orchestration", "infrastructure"):
-                        human_stop_reason = stop_reason
-                        break
-                    continue
-                record_flow_step(root, t["id"], t["title"], round_no, "lint", "静态检查", "local", "ok", duration_s=time.monotonic() - t_l0, summary="通过")
+                    else:
+                        record_flow_step(
+                            root, t["id"], t["title"], round_no, "lint", "静态检查", "local", "ok",
+                            duration_s=time.monotonic() - t_l0,
+                            summary="通过（增量检查本任务改动文件）" if lint_is_scoped else "通过",
+                        )
 
-            # 3. 确定性测试硬校验
-            verify_cmd = (t.get("verify_cmd") or cfg.get("verify_cmd") or "").strip()
+            # 3. 确定性测试硬校验（若 verify_cmd 夹带全仓 lint 子段，仅增量收窄 lint 段，check/build/单测原样严跑）
+            raw_verify_cmd = (t.get("verify_cmd") or cfg.get("verify_cmd") or "").strip()
+            verify_cmd, verify_lint_scoped = _scope_verify_cmd_lint_parts(root, raw_verify_cmd, changed)
             verify_pass_summary = ""
             if verify_cmd:
-                print(f"  · [门禁 3/3] 运行验收命令：{verify_cmd}", flush=True)
+                vscope_tag = "（内含 lint 段已增量收窄）" if verify_lint_scoped else ""
+                print(f"  · [门禁 3/3] 运行验收命令{vscope_tag}：{verify_cmd}", flush=True)
                 verify_timeout_s = max(20, int(cfg.get("verify_timeout_s", 180)))
                 verify_start_wall = time.time()
                 update_live_state(
@@ -12280,7 +13485,7 @@ def execute_all(
                     stage="gates",
                     role="Gate-verify",
                     binary="local",
-                    detail=f"运行验收命令：{verify_cmd[:90]}",
+                    detail=f"运行验收命令{vscope_tag}：{verify_cmd[:90]}",
                     started_at=verify_start_wall,
                     last_activity_at=verify_start_wall,
                     elapsed_s=0.0,
@@ -12288,7 +13493,7 @@ def execute_all(
                 )
                 record_flow_step(
                     root, t["id"], t["title"], round_no, "verify", "单元测试", "local", "running",
-                    summary=f"正在运行：{verify_cmd[:100]}",
+                    summary=f"正在运行{vscope_tag}：{verify_cmd[:100]}",
                 )
                 t_v0 = time.monotonic()
                 vcode, vout, verr, _ = run_gate_shell(
@@ -12300,9 +13505,25 @@ def execute_all(
                     ),
                     on_heartbeat=lambda el: update_live_state(root, elapsed_s=el),
                 )
+                if vcode != 0 and verify_lint_scoped and (
+                    vcode == 127
+                    or any(k in (vout + "\n" + verr).lower() for k in ("command not found", "err_pnpm_recursive_exec", "could not determine executable"))
+                ):
+                    print(f"  ⚠️ [验收内嵌增量 lint 回退] 改用原始验收命令：{raw_verify_cmd}", flush=True)
+                    verify_cmd = raw_verify_cmd
+                    verify_lint_scoped = False
+                    vcode, vout, verr, _ = run_gate_shell(
+                        verify_cmd,
+                        cwd=root,
+                        timeout_s=verify_timeout_s,
+                        on_output=lambda ln: update_live_state(
+                            root, last_activity_at=time.time(), elapsed_s=round(time.monotonic() - t_v0, 1), last_line=ln,
+                        ),
+                        on_heartbeat=lambda el: update_live_state(root, elapsed_s=el),
+                    )
                 debug_log(
                     root,
-                    f"GATE_VERIFY [{t['id']}] round={round_no} | code={vcode}",
+                    f"GATE_VERIFY [{t['id']}] round={round_no} | code={vcode} | lint_scoped={verify_lint_scoped}",
                     f"cmd={verify_cmd}\n\n[STDOUT]\n{vout}\n\n[STDERR]\n{verr}",
                     task_id=t["id"],
                 )
@@ -12613,7 +13834,7 @@ def execute_all(
         if all_tasks_done and done_count > 0 and not blocked_ids and not l3_quota_stop_reason:
             try:
                 guide = load_run_guide(root)
-                if guide.get("source") == "auto" and (guide.get("run_cmd") or guide.get("install_cmd")):
+                if guide.get("source") == "auto" and (guide.get("run_cmd") or guide.get("install_cmd") or guide.get("app_type") == "extension"):
                     guide = save_run_guide(root, guide, source="auto")
                 rd_changed, rd_msg = sync_readme_run_section(root, guide, force=False)
                 if rd_changed:
@@ -12626,6 +13847,8 @@ def execute_all(
                         f"   （在 AI Team Studio 顶部点击「▶ 运行」即可一键启动体验！）",
                         flush=True,
                     )
+                elif guide.get("app_type") == "extension" and guide.get("summary"):
+                    print(f"🚀 [如何运行本项目] {guide.get('icon', '🧩')} {guide.get('app_type_label', '')} → {guide['summary']}", flush=True)
             except Exception as exc:
                 debug_log(root, "DELIVERY_GUIDE_WARN", str(exc))
 
@@ -12862,8 +14085,11 @@ def quick_fix(
     quick_esc_stage = "l3_normal"
     l2_takeover_used = False
     r_approved_hashes: set[str] = set()
+    early_stop_reason = ""
+    rounds_executed = 0
 
     for round_no in range(1, max_retries + 1):
+        rounds_executed = round_no
         live_cfg = load_config(root)
         quick_ds = live_cfg.get("l3_deepseek_cmd") or live_cfg.get("l3_retry_cmd") or DEFAULT_CONFIG["l3_cmd"]
         live_cfg["l3_mode"] = "cloud"
@@ -12957,9 +14183,22 @@ def quick_fix(
         zero_diff_quick = False
         zero_diff_quick_report = ""
         if not changed:
+            last_run_q = get_last_l3_run(flow_tid)
+            is_oos_q, oos_rep_q = _is_out_of_scope_report(last_run_q)
+            if is_oos_q:
+                diag_detail = (plan_notes or oos_rep_q or "").strip()
+                msg = f"AI 已定位为本机环境或白名单外依赖问题，无需修改项目源码：\n{diag_detail}"
+                print(f"  🧭 [Quick 环境/范围外问题停机] {msg}", flush=True)
+                record_flow_step(
+                    root, flow_tid, task["title"], round_no, "boundary", "环境/范围诊断", "local", "reject",
+                    summary="定位为本机环境/外部依赖问题（未改动代码）", detail=diag_detail,
+                    outcome="rejected", reject_by="环境/外部依赖诊断", reject_reason=msg,
+                )
+                early_stop_reason = f"第 {round_no} 轮已定位为本机环境/外部依赖问题并停止（未修改源码）"
+                break
             ok_qz, qz_rep = _is_verified_zero_diff_candidate(
                 task,
-                get_last_l3_run(flow_tid),
+                last_run_q,
                 verify_cmd if linked_task is not None else "",
                 hit_max_steps=hit_max_steps,
                 no_review=no_review,
@@ -12968,10 +14207,28 @@ def quick_fix(
                 zero_diff_quick = True
                 zero_diff_quick_report = qz_rep
                 print("  ✓ [Quick 核查零改动候选] L3 确认代码已满足任务要求，转入验收命令与任务验收核实...", flush=True)
+            elif linked_task is None and last_run_q and int(last_run_q.get("code", 1)) == 0 and "no_changes_needed" in str(last_run_q.get("raw") or ""):
+                # 独立 Quick 经实测确认代码本身无报错（如退出码 143 SIGTERM 或问题已不存在），清晰回报核查结论，不误报熔断！
+                diag_detail = (plan_notes or qz_rep or str(last_run_q.get("tail") or "")).strip()
+                print(f"  ✅ [Quick 核查结论：代码无需修改] {diag_detail}", flush=True)
+                record_flow_step(
+                    root, flow_tid, task["title"], round_no, "commit", "核查完成（无需改码）", "local", "ok",
+                    summary="经实测代码本身无报错，无需修改", detail=diag_detail,
+                    task_status="done", outcome="passed",
+                )
+                clear_live_state(root)
+                print_report(root, since_iso=run_start_iso, header="Quick 核查简报（无需改码）")
+                return
             else:
-                msg = "Quick 未修改任何文件或输出异常，已立即停止。" + (f"\n{plan_notes}" if plan_notes else "")
+                diag_detail = (plan_notes or (str((last_run_q or {}).get("tail") or "").strip())).strip()
+                msg = "Quick 未修改任何文件，已提前停止。" + (f"\n{diag_detail}" if diag_detail else "")
                 print(f"  🛑 [Quick 零改动停机] {msg}", flush=True)
-                record_flow_step(root, flow_tid, task["title"], round_no, "boundary", "边界检查", "local", "reject", summary="零改动停机", outcome="rejected", reject_by="零改动停机门禁", reject_reason=msg)
+                record_flow_step(
+                    root, flow_tid, task["title"], round_no, "boundary", "边界检查", "local", "reject",
+                    summary="未产生代码改动已停止", detail=diag_detail or msg,
+                    outcome="rejected", reject_by="零改动停机门禁", reject_reason=msg,
+                )
+                early_stop_reason = f"第 {round_no} 轮未修改任何文件已提前停止"
                 break
 
         if allowed_files:
@@ -13162,7 +14419,8 @@ def quick_fix(
     record_flow_step(root, flow_tid, task["title"], 0, task_status="blocked")
     print_report(root, since_iso=run_start_iso, header="Quick 快修简报（未通过）")
     notify_macos(cfg, "AI Team 快修失败", f"{root.name}：{flow_tid if linked_task is not None else goal[:50]}")
-    sys.exit(f"!!! [Quick 快修] 连续 {max_retries} 轮未通过，详情见 {task_log_path(root, flow_tid)} !!!")
+    fail_desc = early_stop_reason or (f"连续 {rounds_executed} 轮未通过" if rounds_executed >= max_retries else f"第 {rounds_executed} 轮提前停止")
+    sys.exit(f"!!! [Quick 快修] {fail_desc}，详情见 {task_log_path(root, flow_tid)} !!!")
 
 
 def show_status(root: Path) -> None:
@@ -13419,12 +14677,10 @@ def ui_polish(
 {files_block}
 
 精修手术红线（必须严格遵守）：
-1. **先清断链、再提颜值**：如果上方列出了「TSX 缺失 CSS 类名」或「样式文件膨胀/旧 max-width 残留」，必须逐一补齐全部缺失类名样式（尤其是图标按钮的显式宽高，彻底消除按钮 0px 隐身），并**原地清理/替换废弃旧样式规则与过时 `max-width`**，严禁只往 CSS 末尾盲目追加！
-2. **先看图诊断再动手**：如果上方附带了运行截图，逐条解决图里的丑点（文字/指标黏连如 `0/00%`、输入框与按钮乱折行、胶囊选项掉残行、表单霸占首屏、大面积死留白、悬浮原生滚动条、白底套白框无层级、缺矢量图标等）。
-3. **统一 CSS Design Tokens**：整理全局 `:root` 变量（柔和画布底色、高对比卡片表面色、克制主强调色、清晰文字主/次层级、细腻 1px 边框与轻柔阴影、细腻贴边滚动条），不要到处散落冲突的内联样式。
-4. **绝对禁止破坏业务逻辑、数据流、IPC/API 接口、元素语义或已有单测**（保留原有 `data-testid`、关键 `aria-label`、按钮文案语义与事件处理函数）。
-5. 严禁修改 `.ai/` 目录，严禁删除或削弱已有测试。
-6. 修改完成后，保持代码整洁可直接编译运行。"""
+1. **先清断链、再提颜值**：若上方列出了「TSX 缺失 CSS 类名」或样式膨胀，优先补齐全部缺失类名样式并原地替换/清理废弃旧规则与过时 `max-width`，严禁往 CSS 末尾盲目追加。
+2. **按图落药 + 统一 Tokens**：对照上方截图、用户意见与蓝图视觉规范，优先通过全局 `:root` Design Tokens 与布局/间距样式一次拉齐质感，避免散落冲突的内联样式或无必要地大改业务组件结构。
+3. **零业务回归红线**：严禁破坏业务逻辑、数据流、IPC/API 接口、元素语义（保留原有 `data-testid`、关键 `aria-label`、按钮文案语义与事件处理函数）、严禁修改 `.ai/` 或削弱已有单测。
+4. **快速自检收口**：修改完成后运行 1 次快速类型检查或前端构建确认无语法/导入错误即可收口（退出后系统门禁会自动跑全量回归，无需反复跑全量耗时单测）。"""
 
         max_rounds = 2
         feedback_err = ""

@@ -184,7 +184,9 @@ class CoordinatorValidationTests(unittest.TestCase):
             {"src/api.js": "console.log('business source code')"},
             {"files": ["/etc/passwd"]},
             {"files": ["../../outside.py"]},
-            {"files": ["src/ghost.js"]},
+            {"files": ["nonexistent_dir/ghost.js"]},
+            {"files": [".ai/config.json"]},
+            {"files": ["*"]},
             {"unknown_field": "x"},
         ):
             decision = self._valid_decision(task_patch=bad_patch)

@@ -64,6 +64,7 @@ class JobManager:
                 stderr=subprocess.STDOUT,
                 text=True,
                 bufsize=1,
+                start_new_session=(os.name != "nt"),
             )
             t = threading.Thread(target=self._watch, args=(self.proc,), daemon=True)
             t.start()
@@ -83,14 +84,44 @@ class JobManager:
             if self.status != "stopped":
                 self.status = "done" if code == 0 else "failed"
 
+    def _kill_proc_group(self, proc: subprocess.Popen[str], grace_s: float = 2.5) -> None:
+        """优雅终止任务及其拉起的全部子进程（agy / kimi / vitest / npm），超时补 SIGKILL 防幽灵孤儿进程。"""
+        if proc.poll() is not None:
+            return
+        try:
+            if os.name != "nt":
+                os.killpg(proc.pid, signal.SIGTERM)
+            else:
+                proc.terminate()
+        except Exception:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+        deadline = time.monotonic() + max(0.2, float(grace_s))
+        while proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if proc.poll() is None:
+            try:
+                if os.name != "nt":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
     def stop(self) -> bool:
         with self._lock:
-            if self.proc is None or self.proc.poll() is not None:
+            proc = self.proc
+            if proc is None or proc.poll() is not None:
                 return False
             self.status = "stopped"
-            self.proc.terminate()
-            self.output_lines.append("\n[UI] 用户手动中止了任务。\n")
-            return True
+            self.output_lines.append("\n[UI] 用户手动中止了任务（已连带清理子进程组）。\n")
+        self._kill_proc_group(proc)
+        return True
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -107,6 +138,7 @@ class JobManager:
 
 
 JOBS = JobManager()
+atexit.register(JOBS.stop)
 
 _ANSI_ESC_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _LOCAL_URL_RE = re.compile(
@@ -385,10 +417,15 @@ class AppRunner:
             self.exit_code = code
             self.ended_at = time.time()
             if self.status != "stopped":
-                self.status = "done" if code == 0 else "failed"
-                if self.status == "failed" and self.mode == "run":
-                    tail_raw = "".join(self.output_lines[-60:])
-                    self.port_conflict = _detect_port_conflict(tail_raw, self.cmd, self.expected_url)
+                # 143 (128+SIGTERM) / -15 / 130 (128+SIGINT) / -2 表示进程被外部终止信号关闭，并非代码崩溃，避免误导送去 Quick 修
+                if code in (143, -15, 130, -2):
+                    self.status = "stopped"
+                    self.output_lines.append(f"\n[Studio] 进程收到终止信号已关闭（exit {code}，属于正常停止/外部终止，非代码报错）。\n")
+                else:
+                    self.status = "done" if code == 0 else "failed"
+                    if self.status == "failed" and self.mode == "run":
+                        tail_raw = "".join(self.output_lines[-60:])
+                        self.port_conflict = _detect_port_conflict(tail_raw, self.cmd, self.expected_url)
 
     def snapshot(self, for_project: Optional[str] = None) -> dict[str, Any]:
         with self._lock:
@@ -1870,7 +1907,7 @@ def make_handler(default_root: Path):
                         cfg["auto_resume_after_escalation"] = bool(payload.get("auto_resume_after_escalation"))
                     saved_global = bool(payload.get("save_as_global_default")) or (not is_git_dir)
                     if is_git_dir:
-                        core.ai_paths(root)["config"].write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+                        core.save_config(root, cfg)
                     if saved_global:
                         core.save_global_credentials({"default_profile": cfg})
                     self._send_json({
@@ -1890,7 +1927,7 @@ def make_handler(default_root: Path):
                         cfg["auto_resume_after_escalation"] = bool(payload.get("auto_resume_after_escalation"))
                     if "l3_max_steps" in payload and payload.get("l3_max_steps") is not None:
                         cfg["l3_max_steps"] = max(10, min(int(payload["l3_max_steps"]), 300))
-                    core.ai_paths(root)["config"].write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+                    core.save_config(root, cfg)
                     self._send_json({"ok": True, "state": collect_project_state(root)})
                     return
 
@@ -1956,7 +1993,7 @@ def make_handler(default_root: Path):
                             cfg["l3_local_cmd"] = _canonical_cmd_for_bin("ollama", "l3", ollama_base_url=core.get_configured_ollama_base_url(cfg))
                         cfg = core.normalize_l3_config(cfg)
                     if is_git_dir:
-                        core.ai_paths(root)["config"].write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+                        core.save_config(root, cfg)
                     elif payload.get("l3_mode") in core.L3_MODES:
                         core.save_global_credentials({"default_profile": cfg})
                     self._send_json({
@@ -2011,7 +2048,7 @@ def make_handler(default_root: Path):
                     if "timeout_s" in payload and payload.get("timeout_s") is not None:
                         bi["timeout_s"] = max(10, min(int(payload["timeout_s"]), 120))
                     cfg["browser_inspect"] = bi
-                    core.ai_paths(root)["config"].write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+                    core.save_config(root, cfg)
                     self._send_json({"ok": True, "state": collect_project_state(root)})
                     return
 
@@ -2117,7 +2154,7 @@ def make_handler(default_root: Path):
                         cfg["github_auto_push"] = bool(payload["auto_push"])
                     if "auto_pr" in payload:
                         cfg["github_auto_pr"] = bool(payload["auto_pr"])
-                    core.ai_paths(root)["config"].write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+                    core.save_config(root, cfg)
                     self._send_json({"ok": True, "github": core.get_github_status(root, cfg)})
                     return
 
@@ -2216,11 +2253,24 @@ def make_handler(default_root: Path):
                     return
 
                 if parsed.path == "/api/server/restart":
+                    force_restart = bool(payload.get("force"))
+                    if JOBS.is_running() and not force_restart:
+                        self._send_json(
+                            {
+                                "ok": False,
+                                "busy": True,
+                                "action": JOBS.action,
+                                "error": f"当前仍有 AI 任务（{JOBS.action or 'exec'}）正在后台运行。请先停止任务再重启，或确认强制中止并重启，避免双进程同时修改同一仓库。",
+                            },
+                            status=HTTPStatus.CONFLICT,
+                        )
+                        return
                     self._send_json({"ok": True, "message": "正在热重启后端服务..."})
                     srv = self.server
 
                     def _do_restart() -> None:
                         time.sleep(0.35)
+                        JOBS.stop()
                         APPS.stop()
                         os.environ["AITEAM_NO_OPEN_BROWSER"] = "1"
                         try:
@@ -2281,6 +2331,8 @@ def serve(root: Path, host: str = "127.0.0.1", port: int = 8765, open_browser: b
     except KeyboardInterrupt:
         print("\n已停止 AI Team 可视化控制台。")
     finally:
+        JOBS.stop()
+        APPS.stop()
         server.server_close()
 
 
