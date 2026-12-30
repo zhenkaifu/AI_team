@@ -1,3 +1,3 @@
-- 严格复用任务 `verify_cmd` 指定的 Python/pytest 路径（如 `.venv/bin/pytest`）；调试与自测只跑本任务目标测试文件加 `-vv --tb=short`（或 `-k`），禁止擅自改用全局 `python`/`python3` 或在对话内跑全量 `pytest -q`。
-- 修改文件直接用 `apply_patch` 一次改到位；严禁用 `python - <<'PY'` 临时脚本反复零敲碎打改写文件，严禁在代码里塞临时 `print()` 调试后再清理，也无需手动跑 `python_repl` 试错。
-- 留意 Python 版本兼容性与导入路径一致性。
+- 严格复用任务 `verify_cmd` 指定的 Python/pytest 路径（如 `.venv/bin/pytest`）；自测只跑本任务目标测试文件加 `-q --tb=short`（严禁 `-vv` 刷屏成功日志，严禁在对话内跑全量 `pytest` 或擅自改用全局 `python`）。
+- 修改文件直接用内置文件编辑工具（`edit_file` / `apply_patch`）一次改到位；严禁用 `python - <<'PY'` 临时脚本反复零敲碎打改文件，严禁插临时 `print()` 调试。
+- 留意 Python 版本兼容性、相对/绝对导入路径与资源句柄关闭（使用 `with`）。
