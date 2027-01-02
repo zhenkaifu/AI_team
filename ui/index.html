@@ -1408,13 +1408,13 @@
     <span id="dirtyBadge" class="badge">-</span>
   </div>
   <div class="header-right">
-    <button id="restartServerBtn" class="ghost" style="display:none; font-size:12px; padding:5px 10px; border-color:rgba(245,158,11,0.6); color:#fcd34d;" onclick="restartUiServer()" title="检测到后端代码已更新，点击原地重启以加载最新接口">🔄 后端已更新·点此重启</button>
-    <button id="appRunTopBtn" class="ghost run-top-btn" onclick="openRunAppModal()" title="一键启动运行当前项目、查看访问网址与独立启动命令">
+    <button id="restartServerBtn" class="ghost" style="display:none; font-size:12px; padding:5px 10px; border-color:rgba(245,158,11,0.6); color:#fcd34d;" onclick="restartUiServer()" data-i18n="btn_restart_server" data-i18n-title="tip_restart_server" title="检测到后端代码已更新，点击原地重启以加载最新接口">🔄 后端已更新·点此重启</button>
+    <button id="appRunTopBtn" class="ghost run-top-btn" onclick="openRunAppModal()" data-i18n-title="tip_run_app" title="一键启动运行当前项目、查看访问网址与独立启动命令">
       <span id="appRunTopIcon">▶</span>
       <span id="appRunTopLabel" data-i18n="btn_run_app">运行</span>
     </button>
     <button id="githubTopBtn" class="ghost" onclick="openGithubModal()" style="font-size:12px; padding:5px 10px;">🐙 <span id="githubTopLabel">GitHub</span></button>
-    <button id="settingsTopBtn" class="ghost settings-top-btn" onclick="openSettingsModal('general')" title="打开统一设置（API Key、CLI 工具、本地大模型、角色模型与策略、真机巡检、流程报错与外观）">
+    <button id="settingsTopBtn" class="ghost settings-top-btn" onclick="openSettingsModal('general')" data-i18n-title="tip_settings" title="打开统一设置（API Key、CLI 工具、本地大模型、角色模型与策略、真机巡检、流程报错与外观）">
       <span>⚙</span>
       <span id="settingsTopLabel" data-i18n="btn_settings">设置</span>
       <span id="settingsErrDot" class="settings-err-dot"></span>
@@ -1441,7 +1441,7 @@
   <div class="stepper-right">
     <span id="jobBadge" class="badge">-</span>
     <button id="stopBtn" class="danger" style="display:none; padding:4px 10px; font-size:12px;" onclick="stopJob()" data-i18n="stop_job">中止运行</button>
-    <button id="globalAiToggleBtn" class="primary" style="padding:4px 11px; font-size:12px;" onclick="toggleGlobalAiSidebar()" title="展开/收起右侧全局 L1 对话助手（可拖拽左侧边缘调宽）">✨ L1 助手 ▸</button>
+    <button id="globalAiToggleBtn" class="primary" style="padding:4px 11px; font-size:12px;" onclick="toggleGlobalAiSidebar()" data-i18n="btn_l1_sidebar_open" data-i18n-title="tip_global_ai" title="展开/收起右侧全局 L1 对话助手（可拖拽左侧边缘调宽）">✨ L1 助手 ▸</button>
   </div>
 </nav>
 
@@ -1455,11 +1455,11 @@
           <button id="modeVisualBtn" class="active" onclick="setBlueprintMode('visual')" data-i18n="mode_visual">🗺 产品导图</button>
           <button id="modeDiffBtn" onclick="setBlueprintMode('diff')"><span data-i18n="mode_diff">✨ 变更记录</span><span id="bpDiffTabBadge" class="badge green" style="display:none; margin-left:5px; padding:0 5px; font-size:10px;"></span></button>
         </div>
-        <button class="ghost" onclick="openGlobalAiPane('bp')" title="在右侧全局栏打开 L1 蓝图共创与修订助手">✨ 聊蓝图 / 修订</button>
+        <button class="ghost" onclick="openGlobalAiPane('bp')" data-i18n="btn_chat_bp" data-i18n-title="tip_chat_bp" title="在右侧全局栏打开 L1 蓝图共创与修订助手">✨ 聊蓝图 / 修订</button>
       </div>
       <div class="row">
-        <button id="syncBpTasksBtn" class="success" style="display:none;" onclick="syncBlueprintToTasks()" data-i18n="btn_sync_bp" title="把最新蓝图改动自动同步给 L1，智能增删改未完成任务（已完成任务自动锁定）">🔄 按蓝图同步任务看板</button>
-        <button class="ghost" onclick="openDevSpecModal()" style="font-size:12px; opacity:0.8;" data-i18n="btn_dev_spec" title="查看或编辑给 AI 团队阅读的完整工程原文 (.ai/SPEC.md)">⚙ 开发者原文</button>
+        <button id="syncBpTasksBtn" class="success" style="display:none;" onclick="syncBlueprintToTasks()" data-i18n="btn_sync_bp" data-i18n-title="tip_sync_bp" title="把最新蓝图改动自动同步给 L1，智能增删改未完成任务（已完成任务自动锁定）">🔄 按蓝图同步任务看板</button>
+        <button class="ghost" onclick="openDevSpecModal()" style="font-size:12px; opacity:0.8;" data-i18n="btn_dev_spec" data-i18n-title="tip_dev_spec" title="查看或编辑给 AI 团队阅读的完整工程原文 (.ai/SPEC.md)">⚙ 开发者原文</button>
         <button onclick="openTab('tasks')" data-i18n="btn_go_plan">任务看板 →</button>
       </div>
     </div>
@@ -1488,11 +1488,11 @@
     <div id="bpDiffView" class="card" style="display:none;">
       <div class="diff-toolbar">
         <div class="row" style="gap:10px; flex-wrap:wrap;">
-          <strong style="font-size:14.5px; color:#fff;" id="bpDiffTitle">✨ 蓝图修订变更记录</strong>
+          <strong style="font-size:14.5px; color:#fff;" id="bpDiffTitle" data-i18n="bp_diff_title">✨ 蓝图修订变更记录</strong>
           <span class="muted" style="font-size:12px;" id="bpDiffMeta"></span>
         </div>
         <div class="row" style="gap:8px; flex-wrap:wrap;">
-          <label class="muted" style="font-size:12px;" for="bpDiffBaseSelect" id="bpDiffBaseLabel">对比历史版本：</label>
+          <label class="muted" style="font-size:12px;" for="bpDiffBaseSelect" id="bpDiffBaseLabel" data-i18n="bp_diff_base">对比历史版本：</label>
           <select id="bpDiffBaseSelect" style="min-width:210px;" onchange="loadSpecDiffForBase(this.value)"></select>
           <button class="success" onclick="syncBlueprintToTasks()" data-i18n="btn_sync_bp">🔄 按蓝图同步任务看板</button>
         </div>
@@ -1508,12 +1508,12 @@
     <div class="card" style="margin-bottom:16px;">
       <div class="card-header" style="margin-bottom:6px;">
         <div>
-          <div id="planExecTitleEl" class="card-title">▶ 自动制作与运行控制</div>
+          <div id="planExecTitleEl" class="card-title" data-i18n="plan_exec_title">▶ 自动制作与运行控制</div>
           <div id="planExecSubEl" class="muted" data-i18n="plan_exec_sub">AI 自动完成：制作功能 → 自动自检 → 细节质检 → 体验验收 → 自动存档</div>
         </div>
         <div class="row" style="gap:8px; flex-wrap:wrap;">
-          <button class="ghost" onclick="openUiPolishModal()" title="低成本 L3 做完功能后，用 1 次强模型看着截图一次性精修整站 UI 颜值与排版">🎨 UI 体检与精修</button>
-          <button class="ghost" onclick="openGlobalAiPane('task')" title="在右侧全局栏打开 L1 任务规划助手">💬 聊任务规划</button>
+          <button class="ghost" onclick="openUiPolishModal()" data-i18n="btn_ui_polish" data-i18n-title="tip_ui_polish" title="低成本 L3 做完功能后，用 1 次强模型看着截图一次性精修整站 UI 颜值与排版">🎨 UI 体检与精修</button>
+          <button class="ghost" onclick="openGlobalAiPane('task')" data-i18n="btn_chat_task" data-i18n-title="tip_chat_task" title="在右侧全局栏打开 L1 任务规划助手">💬 聊任务规划</button>
           <button id="execAllBtn" class="success" onclick="runExec()" data-i18n="btn_exec_all">▶ 一键自动制作全部待办</button>
         </div>
       </div>
@@ -1522,11 +1522,11 @@
       <div id="dirtyGuardBar" class="dirty-guard-bar">
         <div style="display:flex; align-items:center; gap:6px; flex:1; min-width:220px;">
           <span>📝</span>
-          <span id="dirtyGuardText">检测到有未保存改动，为防失败回滚误伤本地代码，建议先存档再制作</span>
+          <span id="dirtyGuardText" data-i18n="dirty_guard_default">检测到有未保存改动，为防失败回滚误伤本地代码，建议先存档再制作</span>
         </div>
         <div class="row" style="gap:8px; flex-wrap:wrap;">
-          <button id="commitAndExecBtn" class="primary" onclick="commitAndRunExec()">💾 一键先存档并启动</button>
-          <label class="chk" style="color:inherit;" title="带着当前未提交改动直接继续制作（仅在明确要保留半成品续跑时勾选）">
+          <button id="commitAndExecBtn" class="primary" onclick="commitAndRunExec()" data-i18n="btn_commit_and_exec">💾 一键先存档并启动</button>
+          <label class="chk" style="color:inherit;" data-i18n-title="tip_dirty_quick" title="带着当前未提交改动直接继续制作（仅在明确要保留半成品续跑时勾选）">
             <input id="execDirtyQuickChk" type="checkbox" onchange="syncDirtyChk(this.checked)" />
             <span data-i18n="chk_dirty">允许未提交改动</span>
           </label>
@@ -1537,9 +1537,9 @@
         <summary>⚙ <span data-i18n="adv_exec_opts">运行流程高级选项（独立分支 / L3 模型模式 / 重试与兜底策略）</span></summary>
         <div class="row" style="gap:10px; flex-wrap:wrap; padding-top:4px;">
           <label class="chk"><input id="execBranchChk" type="checkbox" checked /> <span data-i18n="chk_branch">独立分支隔离 (--branch)</span></label>
-          <span id="l3ModeBadge" class="badge blue" title="在模型管理中切换 L3 模式">L3: -</span>
-          <label class="chk" title="遇到连续报错或熔断时允许调用 L1 (agy) 诊断并给出修复方案（勾选立即生效，无需刷新）"><input id="execL1AssistChk" type="checkbox" onchange="toggleL1Assist(this.checked)" /> <span data-i18n="chk_l1_assist">报错时允许 L1 (agy) 协助</span></label>
-          <label class="chk" title="熔断生成根因诊断后，自动使用「极简纯修错提示词」最多续跑 3 轮（1 轮带诊断定点修 + 最多 2 轮新问题常规 L3 修，同错立停、绝不重复调 Kimi；默认开启，立即生效）"><input id="execAutoResumeChk" type="checkbox" checked onchange="toggleAutoResume(this.checked)" /> <span data-i18n="chk_auto_resume">熔断后自动续跑（最多 3 轮）</span></label>
+          <span id="l3ModeBadge" class="badge blue" data-i18n-title="tip_l3_mode" title="在模型管理中切换 L3 模式">L3: -</span>
+          <label class="chk" data-i18n-title="tip_l1_assist" title="遇到连续报错或熔断时允许调用 L1 (agy) 诊断并给出修复方案（勾选立即生效，无需刷新）"><input id="execL1AssistChk" type="checkbox" onchange="toggleL1Assist(this.checked)" /> <span data-i18n="chk_l1_assist">报错时允许 L1 (agy) 协助</span></label>
+          <label class="chk" data-i18n-title="tip_auto_resume" title="熔断生成根因诊断后，自动使用「极简纯修错提示词」最多续跑 3 轮（1 轮带诊断定点修 + 最多 2 轮新问题常规 L3 修，同错立停、绝不重复调 Kimi；默认开启，立即生效）"><input id="execAutoResumeChk" type="checkbox" checked onchange="toggleAutoResume(this.checked)" /> <span data-i18n="chk_auto_resume">熔断后自动续跑（最多 3 轮）</span></label>
           <label class="chk"><input id="execDirtyChk" type="checkbox" onchange="syncDirtyChk(this.checked)" /> <span data-i18n="chk_dirty">允许未提交改动</span></label>
         </div>
       </details>
@@ -1553,14 +1553,14 @@
 
     <div id="deliveryBanner" class="delivery-banner">
       <div style="flex:1; min-width:240px;">
-        <div id="deliveryBannerTitle" class="delivery-banner-title">🎉 全部功能已制作完成！现在就启动体验吧</div>
-        <div id="deliveryBannerSub" class="delivery-banner-sub">已自动识别项目运行方式，点击右侧按钮一键启动，或查看独立启动步骤。</div>
+        <div id="deliveryBannerTitle" class="delivery-banner-title" data-i18n="delivery_title">🎉 全部功能已制作完成！现在就启动体验吧</div>
+        <div id="deliveryBannerSub" class="delivery-banner-sub" data-i18n="delivery_sub">已自动识别项目运行方式，点击右侧按钮一键启动，或查看独立启动步骤。</div>
       </div>
       <div class="row" style="gap:8px; flex-wrap:wrap;">
-        <button id="deliveryQuickStartBtn" class="success" onclick="launchFromDeliveryBanner()">▶ 一键启动体验</button>
-        <button onclick="openUiPolishModal()" title="觉得界面还不够精致？点此贴图或自动截屏，让强模型一键美化">🎨 UI 体检与精修</button>
-        <button onclick="openRunAppModal()">📖 启动指南 &amp; 命令</button>
-        <button class="ghost" onclick="openProjectFolder()">📂 打开目录</button>
+        <button id="deliveryQuickStartBtn" class="success" onclick="launchFromDeliveryBanner()" data-i18n="btn_delivery_launch">▶ 一键启动体验</button>
+        <button onclick="openUiPolishModal()" data-i18n="btn_ui_polish" data-i18n-title="tip_ui_polish" title="觉得界面还不够精致？点此贴图或自动截屏，让强模型一键美化">🎨 UI 体检与精修</button>
+        <button onclick="openRunAppModal()" data-i18n="btn_run_guide">📖 启动指南 &amp; 命令</button>
+        <button class="ghost" onclick="openProjectFolder()" data-i18n="btn_open_folder_short">📂 打开目录</button>
       </div>
     </div>
 
@@ -1573,7 +1573,7 @@
       <div class="row" style="margin-bottom:6px; gap:6px;">
         <input id="quickGoalInput" class="row-grow" type="text" data-i18n-ph="ph_quick" placeholder="描述哪里不好用，或直接 ⌘V 粘贴界面/报错截图..." onpaste="handleComposerPaste(event, 'quick')" />
         <input id="quickImgFileInput" type="file" accept="image/*" multiple style="display:none;" onchange="uploadImagesToSlot('quick', this.files); this.value='';" />
-        <button class="ghost" style="padding:7px 9px;" onclick="triggerImagePick('quick')" title="上传或 ⌘V 粘贴界面/报错截图（最多 4 张）">🖼</button>
+        <button class="ghost" style="padding:7px 9px;" onclick="triggerImagePick('quick')" data-i18n-title="tip_attach_img" title="上传或 ⌘V 粘贴界面/报错截图（最多 4 张）">🖼</button>
         <button id="quickRunBtnEl" class="primary" onclick="runQuick()" data-i18n="btn_quick">⚡ 立刻帮我修好</button>
       </div>
       <div id="quickImgStrip" class="img-attach-strip"></div>
@@ -1584,8 +1584,8 @@
           <input id="quickVerifyInput" class="row-grow" type="text" data-i18n-ph="ph_qverify" placeholder="验证命令（可选）" style="min-width:200px;" />
         </div>
         <div class="row" style="gap:8px; flex-wrap:wrap;">
-          <select id="quickForTaskSelect" style="min-width:220px;" title="关联未完成任务后，快修通过 R 会自动交由 L2 验收并把该任务标记为 done">
-            <option value="">不关联任务（独立快修）</option>
+          <select id="quickForTaskSelect" style="min-width:220px;" data-i18n-title="tip_quick_for_task" title="关联未完成任务后，快修通过 R 会自动交由 L2 验收并把该任务标记为 done">
+            <option value="" data-i18n="opt_quick_standalone">不关联任务（独立快修）</option>
           </select>
           <label class="chk"><input id="quickNoReviewChk" type="checkbox" /> <span data-i18n="chk_q_noreview">跳过 R 代码检查</span></label>
           <label class="chk"><input id="quickNoCommitChk" type="checkbox" /> <span data-i18n="chk_q_nocommit">暂不提交</span></label>
@@ -1661,11 +1661,11 @@
       <div class="card-header">
         <div>
           <div class="card-title" data-i18n="report_title">💰 AI 耗时、Token 与预计花费账单</div>
-          <div class="muted" style="font-size:11.5px; margin-top:2px;" id="reportSubtitle">按精确 API 实测（含 DeepSeek 峰谷半价）与 CLI 订阅/未返用量严格分列，绝不拿粗估充当实花</div>
+          <div class="muted" style="font-size:11.5px; margin-top:2px;" id="reportSubtitle" data-i18n="report_subtitle">按精确 API 实测（含 DeepSeek 峰谷半价）与 CLI 订阅/未返用量严格分列，绝不拿粗估充当实花</div>
         </div>
         <div class="row" style="gap:8px; flex-wrap:wrap;">
           <span id="dsBalancePill" class="badge green" style="display:none;"></span>
-          <button id="dsBalanceBtn" class="ghost" onclick="checkDeepseekBalanceUi()" title="免费调用官方 GET /user/balance（0 Token），实时核对账户余额">💰 查 DeepSeek 余额</button>
+          <button id="dsBalanceBtn" class="ghost" onclick="checkDeepseekBalanceUi()" data-i18n="btn_ds_balance" data-i18n-title="tip_ds_balance" title="免费调用官方 GET /user/balance（0 Token），实时核对账户余额">💰 查 DeepSeek 余额</button>
           <button onclick="refreshState()" data-i18n="btn_refresh">刷新</button>
         </div>
       </div>
@@ -1680,20 +1680,20 @@
         <div class="row" style="gap:8px; flex-wrap:wrap;">
           <div class="card-title" data-i18n="memory_title">🛡 项目避坑铁律</div>
           <span id="lessonsCountBadge" class="badge amber">0 / 15</span>
-          <span class="muted" style="font-size:11.5px;" id="lessonsSyncHint">最多自动保留 15 条去重规则，同步注入 L3 写码 + R 审查 + L2 验收（已停写废话流水账）</span>
+          <span class="muted" style="font-size:11.5px;" id="lessonsSyncHint" data-i18n="lessons_sync_hint">最多自动保留 15 条去重规则，同步注入 L3 写码 + R 审查 + L2 验收（已停写废话流水账）</span>
         </div>
         <div class="row" style="gap:8px;">
           <div class="seg">
             <button id="memModeVisualBtn" class="active" onclick="setMemMode('visual')" data-i18n="mem_mode_visual">👁 规则清单</button>
             <button id="memModeEditBtn" onclick="setMemMode('edit')" data-i18n="mode_edit">📄 原文编辑</button>
           </div>
-          <button id="cleanLegacyMemBtn" style="display:none;" onclick="cleanLegacyMemory()">🧹 清理旧版冗余流水账</button>
+          <button id="cleanLegacyMemBtn" style="display:none;" onclick="cleanLegacyMemory()" data-i18n="btn_clean_legacy_mem">🧹 清理旧版冗余流水账</button>
           <button id="saveMemBtn" style="display:none;" class="success" onclick="saveMemory()" data-i18n="btn_save">💾 保存修改</button>
         </div>
       </div>
       <div class="row" style="margin-bottom:12px;">
-        <input id="newLessonInput" class="row-grow" type="text" placeholder="手动添加一条项目避坑铁律（例如：backend 必须用 .venv/bin/pytest，严禁改动未授权文件）..." onkeydown="if(event.key==='Enter') addProjectLesson()" />
-        <button class="primary" onclick="addProjectLesson()" id="addLessonBtn">+ 添加铁律</button>
+        <input id="newLessonInput" class="row-grow" type="text" data-i18n-ph="ph_new_lesson" placeholder="手动添加一条项目避坑铁律（例如：backend 必须用 .venv/bin/pytest，严禁改动未授权文件）..." onkeydown="if(event.key==='Enter') addProjectLesson()" />
+        <button class="primary" onclick="addProjectLesson()" id="addLessonBtn" data-i18n="btn_add_lesson">+ 添加铁律</button>
       </div>
       <div id="memoryVisualView" class="mem-cards"></div>
       <textarea id="memoryEditor" class="bp-edit-area" style="display:none; min-height:280px;"></textarea>
@@ -1703,13 +1703,13 @@
 
 <!-- Global Right Docked L1 Assistant Sidebar (Blueprint Co-Creation/Revision + Task Planning) -->
 <aside id="globalAiSidebar" class="global-ai-sidebar">
-  <div id="aiResizeHandle" class="ai-resize-handle" title="拖动调整助手宽度"></div>
+  <div id="aiResizeHandle" class="ai-resize-handle" data-i18n-title="tip_resize_sidebar" title="拖动调整助手宽度"></div>
   <div class="ai-sidebar-tabs">
     <div class="seg" style="flex:1;">
-      <button id="aiPaneBtnBp" class="active" style="flex:1;" onclick="switchGlobalAiPane('bp')">✨ 蓝图助手</button>
-      <button id="aiPaneBtnTask" style="flex:1;" onclick="switchGlobalAiPane('task')">💬 任务规划</button>
+      <button id="aiPaneBtnBp" class="active" style="flex:1;" onclick="switchGlobalAiPane('bp')" data-i18n="pane_bp_tab">✨ 蓝图助手</button>
+      <button id="aiPaneBtnTask" style="flex:1;" onclick="switchGlobalAiPane('task')" data-i18n="pane_task_tab">💬 任务规划</button>
     </div>
-    <button class="ghost" style="padding:3px 7px; font-size:12px;" onclick="toggleGlobalAiSidebar(false)" title="收起右侧 L1 助手">▶</button>
+    <button class="ghost" style="padding:3px 7px; font-size:12px;" onclick="toggleGlobalAiSidebar(false)" data-i18n-title="tip_collapse_sidebar" title="收起右侧 L1 助手">▶</button>
   </div>
 
   <!-- Pane 1: L1 Blueprint Co-Create & Revise -->
@@ -1717,17 +1717,17 @@
     <div class="chat-rail-head">
       <div class="chat-rail-title">
         <span data-i18n="drawer_l1_title">✨ L1 产品共创助手</span>
-        <span id="bpChatModeBadge" class="badge blue" style="font-size:10.5px;">共创蓝图</span>
+        <span id="bpChatModeBadge" class="badge blue" style="font-size:10.5px;" data-i18n="bp_mode_discover">共创蓝图</span>
       </div>
       <div class="row" style="gap:4px;">
-        <button id="bpSwitchModeBtn" class="ghost" style="display:none; font-size:11px; padding:3px 7px;" onclick="toggleBpChatMode()">🆕 重写</button>
+        <button id="bpSwitchModeBtn" class="ghost" style="display:none; font-size:11px; padding:3px 7px;" onclick="toggleBpChatMode()" data-i18n="btn_bp_new">🆕 重写</button>
         <button class="ghost" style="font-size:11px; padding:3px 7px;" onclick="resetDiscovery()" data-i18n="btn_new_chat">新对话</button>
       </div>
     </div>
     <div id="bpQuickChips" class="quick-chips" style="display:none;">
-      <button class="quick-chip" onclick="prefillBpChat('我想新增一个核心功能，帮我评估应该加在哪个模块、怎么设计更顺手：')">➕ 新增功能建议</button>
-      <button class="quick-chip" onclick="prefillBpChat('帮我审视当前蓝图，有哪些多余复杂的地方可以精简掉？')">✂️ 精简复杂模块</button>
-      <button class="quick-chip" onclick="prefillBpChat('从普通用户视角看，当前使用流程哪里可以优化得更简单顺手？')">✨ 优化使用流程</button>
+      <button class="quick-chip" onclick="prefillBpQuickChip('add_feature')" data-i18n="chip_bp_add">➕ 新增功能建议</button>
+      <button class="quick-chip" onclick="prefillBpQuickChip('simplify')" data-i18n="chip_bp_simplify">✂️ 精简复杂模块</button>
+      <button class="quick-chip" onclick="prefillBpQuickChip('optimize_ux')" data-i18n="chip_bp_ux">✨ 优化使用流程</button>
     </div>
     <div id="chatFeed" class="chat-rail-feed">
       <div class="muted" data-i18n="l1_hint">输入初始想法后，L1 会追问关键问题（带可点选项）并主动给你产品建议。</div>
@@ -1738,7 +1738,7 @@
       <input id="bpImgFileInput" type="file" accept="image/*" multiple style="display:none;" onchange="uploadImagesToSlot('bp', this.files); this.value='';" />
       <textarea id="l1UnifiedInput" rows="2" data-i18n-ph="ph_idea" placeholder="说说你想做什么项目、想要什么 UI 风格，或直接 ⌘V 粘贴参考截图..." onpaste="handleComposerPaste(event, 'bp')" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){event.preventDefault();sendBpChatMessage();}"></textarea>
       <div class="row" style="gap:6px; flex-wrap:wrap;">
-        <button class="ghost" style="padding:6px 9px;" onclick="triggerImagePick('bp')" title="上传或 ⌘V 粘贴参考图 / UI 设计稿（最多 4 张）">🖼</button>
+        <button class="ghost" style="padding:6px 9px;" onclick="triggerImagePick('bp')" data-i18n-title="tip_attach_img" title="上传或 ⌘V 粘贴参考图 / UI 设计稿（最多 4 张）">🖼</button>
         <button id="l1SendBtn" class="primary row-grow" onclick="sendBpChatMessage()" data-i18n="btn_send_l1">发给 L1 讨论</button>
         <button id="l1DraftBtn" class="success" style="display:none;" onclick="generateBlueprint()" data-i18n="btn_gen_bp">✨ 生成正式蓝图</button>
       </div>
@@ -1749,20 +1749,20 @@
   <div id="aiPaneTask" class="ai-pane">
     <div class="chat-rail-head">
       <div class="chat-rail-title">
-        <span>💬 L1 任务规划助手</span>
+        <span data-i18n="drawer_task_title">💬 L1 任务规划助手</span>
       </div>
       <div class="row" style="gap:4px;">
-        <button class="ghost" style="font-size:11px; padding:3px 7px;" onclick="resetTaskChat()">清空</button>
+        <button class="ghost" style="font-size:11px; padding:3px 7px;" onclick="resetTaskChat()" data-i18n="btn_clear">清空</button>
       </div>
     </div>
     <div class="quick-chips">
-      <button class="quick-chip" onclick="sendTaskChatMessage('根据现在的任务完成进度，帮我盘点还有哪些功能没完成，并给出下一步调整建议')">📊 盘点进度与缺口</button>
-      <button class="quick-chip" onclick="sendTaskChatMessage('检查当前未完成任务里有没有体量过大容易失败的任务，建议怎么拆细？')">✂️ 拆分过大任务</button>
-      <button class="quick-chip" onclick="sendTaskChatMessage('帮我检查待办任务里有没有重复或无用的任务，建议删除哪些？')">🧹 清理冗余任务</button>
-      <button class="quick-chip" onclick="sendTaskChatMessage('对照最新项目蓝图检查一下，任务看板有没有遗漏或过时的未完成任务？')">🔄 对照蓝图查漏</button>
+      <button class="quick-chip" onclick="sendTaskQuickChip('audit_progress')" data-i18n="chip_tk_progress">📊 盘点进度与缺口</button>
+      <button class="quick-chip" onclick="sendTaskQuickChip('split_big')" data-i18n="chip_tk_split">✂️ 拆分过大任务</button>
+      <button class="quick-chip" onclick="sendTaskQuickChip('clean_dup')" data-i18n="chip_tk_clean">🧹 清理冗余任务</button>
+      <button class="quick-chip" onclick="sendTaskQuickChip('sync_bp')" data-i18n="chip_tk_sync">🔄 对照蓝图查漏</button>
     </div>
     <div id="taskChatFeed" class="chat-rail-feed">
-      <div class="muted" id="taskChatEmptyHint" style="font-size:12.5px; line-height:1.6;">
+      <div class="muted" id="taskChatEmptyHint" style="font-size:12.5px; line-height:1.6;" data-i18n-html="task_chat_empty_hint">
         在这里直接和 L1 聊任务规划：问进度、提新增/修改/删除想法。<strong>L1 会先给出建议方案，你点击「✅ 确认应用」后才会更新左侧任务清单</strong>（已完成任务自动锁定）。
       </div>
     </div>
@@ -1770,14 +1770,14 @@
       <div id="taskImgStrip" class="img-attach-strip"></div>
       <div id="taskVisionWarn" class="vision-warn-pill"></div>
       <input id="taskImgFileInput" type="file" accept="image/*" multiple style="display:none;" onchange="uploadImagesToSlot('task', this.files); this.value='';" />
-      <textarea id="taskChatInput" rows="2" placeholder="和 L1 聊怎么调整任务，或直接 ⌘V 粘贴界面截图说明修改要求..." onpaste="handleComposerPaste(event, 'task')" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){event.preventDefault();sendTaskChatMessage();}"></textarea>
+      <textarea id="taskChatInput" rows="2" data-i18n-ph="ph_task_chat" placeholder="和 L1 聊怎么调整任务，或直接 ⌘V 粘贴界面截图说明修改要求..." onpaste="handleComposerPaste(event, 'task')" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){event.preventDefault();sendTaskChatMessage();}"></textarea>
       <div class="row" style="gap:6px; flex-wrap:wrap;">
-        <button class="ghost" style="padding:6px 9px;" onclick="triggerImagePick('task')" title="上传或 ⌘V 粘贴界面截图 / 标注图（最多 4 张）">🖼</button>
-        <button id="taskChatSendBtn" class="primary row-grow" onclick="sendTaskChatMessage()">💬 发给 L1 讨论方案</button>
-        <button class="ghost" style="font-size:11.5px; padding:5px 8px;" onclick="runDirectPlanFromChat()" title="跳过建议讨论，直接把输入框内容交给 L1 立即写入任务表">⚡ 直接执行</button>
+        <button class="ghost" style="padding:6px 9px;" onclick="triggerImagePick('task')" data-i18n-title="tip_attach_img" title="上传或 ⌘V 粘贴界面截图 / 标注图（最多 4 张）">🖼</button>
+        <button id="taskChatSendBtn" class="primary row-grow" onclick="sendTaskChatMessage()" data-i18n="btn_send_task_chat">💬 发给 L1 讨论方案</button>
+        <button class="ghost" style="font-size:11.5px; padding:5px 8px;" onclick="runDirectPlanFromChat()" data-i18n="btn_direct_plan" data-i18n-title="tip_direct_plan" title="跳过建议讨论，直接把输入框内容交给 L1 立即写入任务表">⚡ 直接执行</button>
       </div>
       <div class="row" style="justify-content:space-between; font-size:11.5px;">
-        <label class="chk" title="仅当你确实想归档整个旧任务清单、按蓝图从零全新拆解时勾选（仅对任务规划生效）"><input id="planFreshChk" type="checkbox" /> <span data-i18n="chk_fresh">清空重拆（归档旧表）</span></label>
+        <label class="chk" data-i18n-title="tip_fresh_plan" title="仅当你确实想归档整个旧任务清单、按蓝图从零全新拆解时勾选（仅对任务规划生效）"><input id="planFreshChk" type="checkbox" /> <span data-i18n="chk_fresh">清空重拆（归档旧表）</span></label>
       </div>
     </div>
   </div>
@@ -1839,7 +1839,7 @@
         </button>
         <button class="settings-nav-btn" data-stab="inspect" onclick="switchSettingsTab('inspect')">
           <span class="settings-nav-left"><span>🌐</span><span data-i18n="stab_inspect">真机巡检</span></span>
-          <span id="settingsBiBadge" class="badge" style="font-size:10px; padding:1px 6px;">关</span>
+          <span id="settingsBiBadge" class="badge" style="font-size:10px; padding:1px 6px;" data-i18n="status_off_short">关</span>
         </button>
         <button class="settings-nav-btn" data-stab="errors" onclick="switchSettingsTab('errors')">
           <span class="settings-nav-left"><span>🚨</span><span data-i18n="stab_errors">流程报错</span></span>
@@ -1852,23 +1852,23 @@
         <div id="settingsPane-general" class="settings-pane active">
           <div>
             <div class="card-title" style="margin-bottom:4px;">🎨 <span data-i18n="stab_general">常规与外观</span></div>
-            <div class="muted" id="settingsGeneralSub">界面主题、语言、开发者视角与自动排错开关，任意修改立即生效</div>
+            <div class="muted" id="settingsGeneralSub" data-i18n="set_general_sub">界面主题、语言、开发者视角与自动排错开关，任意修改立即生效</div>
           </div>
           <div class="settings-group">
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-title" id="settingsThemeTitle">界面主题</div>
-                <div class="settings-row-desc" id="settingsThemeDesc">在深色专注模式与亮色清爽模式之间自由切换</div>
+                <div class="settings-row-title" id="settingsThemeTitle" data-i18n="set_theme_title">界面主题</div>
+                <div class="settings-row-desc" id="settingsThemeDesc" data-i18n="set_theme_desc">在深色专注模式与亮色清爽模式之间自由切换</div>
               </div>
               <div class="seg">
-                <button id="themeDarkBtn" onclick="applyTheme('dark')">🌙 深色</button>
-                <button id="themeLightBtn" onclick="applyTheme('light')">☀️ 亮色</button>
+                <button id="themeDarkBtn" onclick="applyTheme('dark')" data-i18n="theme_dark">🌙 深色</button>
+                <button id="themeLightBtn" onclick="applyTheme('light')" data-i18n="theme_light">☀️ 亮色</button>
               </div>
             </div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-title" id="settingsLangTitle">界面语言 / Language</div>
-                <div class="settings-row-desc" id="settingsLangDesc">切换工作台文案语言</div>
+                <div class="settings-row-title" id="settingsLangTitle" data-i18n="set_lang_title">界面语言 / Language</div>
+                <div class="settings-row-desc" id="settingsLangDesc" data-i18n="set_lang_desc">切换工作台文案语言</div>
               </div>
               <div class="lang-switch">
                 <button id="lang-zh" onclick="setLang('zh')">中文</button>
@@ -1877,47 +1877,47 @@
             </div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-title" id="settingsDevTitle">🛠 开发者模式</div>
-                <div class="settings-row-desc" id="settingsDevDesc">关闭时使用极简人话视角；开启后展开 Git 分支细节、单测命令、代码路径与原始运行日志</div>
+                <div class="settings-row-title" id="settingsDevTitle" data-i18n="set_dev_title">🛠 开发者模式</div>
+                <div class="settings-row-desc" id="settingsDevDesc" data-i18n="set_dev_desc">关闭时使用极简人话视角；开启后展开 Git 分支细节、单测命令、代码路径与原始运行日志</div>
               </div>
-              <button id="devModeToggleBtn" onclick="toggleDevMode()" style="min-width:112px;">🛠 开发者: 关</button>
+              <button id="devModeToggleBtn" onclick="toggleDevMode()" style="min-width:112px;" data-i18n="dev_mode_off">🛠 开发者: 关</button>
             </div>
           </div>
 
           <div class="settings-group">
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-title" id="settingsL1Title">🧠 强模型救急（L1 / agy 协助排错）</div>
-                <div class="settings-row-desc" id="settingsL1Desc">连续报错或熔断时是否调用 L1 (agy) 参与诊断出方案（默认关闭省 Token，仅用 Kimi 诊断）</div>
+                <div class="settings-row-title" id="settingsL1Title" data-i18n="set_l1_title">🧠 强模型救急（L1 / agy 协助排错）</div>
+                <div class="settings-row-desc" id="settingsL1Desc" data-i18n="set_l1_desc">连续报错或熔断时是否调用 L1 (agy) 参与诊断出方案（默认关闭省 Token，仅用 Kimi 诊断）</div>
               </div>
               <label class="chk" style="font-size:12.5px;">
                 <input id="settingsL1AssistChk" type="checkbox" style="width:auto; accent-color:var(--accent);" onchange="toggleL1Assist(this.checked)" />
-                <span id="settingsL1AssistLbl">已关闭</span>
+                <span id="settingsL1AssistLbl" data-i18n="status_off">已关闭</span>
               </label>
             </div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-title" id="settingsAutoResTitle">⚡ 熔断后自动带诊断续跑</div>
-                <div class="settings-row-desc" id="settingsAutoResDesc">熔断后自动携带根因诊断进行极简纯修错续跑（最多 3 轮，同错立停、不再重复调高阶模型）</div>
+                <div class="settings-row-title" id="settingsAutoResTitle" data-i18n="set_autores_title">⚡ 熔断后自动带诊断续跑</div>
+                <div class="settings-row-desc" id="settingsAutoResDesc" data-i18n="set_autores_desc">熔断后自动携带根因诊断进行极简纯修错续跑（最多 3 轮，同错立停、不再重复调高阶模型）</div>
               </div>
               <label class="chk" style="font-size:12.5px;">
                 <input id="settingsAutoResumeChk" type="checkbox" checked style="width:auto; accent-color:var(--accent);" onchange="toggleAutoResume(this.checked)" />
-                <span id="settingsAutoResLbl">已开启</span>
+                <span id="settingsAutoResLbl" data-i18n="status_on">已开启</span>
               </label>
             </div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-title" id="settingsProvQuickTitle">🔑 API Key、CLI 工具与本地大模型（Ollama）</div>
-                <div class="settings-row-desc" id="settingsProvQuickDesc">填写云端 API Key、检测或指定 CLI 路径、配置本地 Ollama 地址与上下文参数</div>
+                <div class="settings-row-title" id="settingsProvQuickTitle" data-i18n="set_prov_quick_title">🔑 API Key、CLI 工具与本地大模型（Ollama）</div>
+                <div class="settings-row-desc" id="settingsProvQuickDesc" data-i18n="set_prov_quick_desc">填写云端 API Key、检测或指定 CLI 路径、配置本地 Ollama 地址与上下文参数</div>
               </div>
-              <button class="ghost" onclick="switchSettingsTab('providers')" id="settingsProvQuickBtn">去配置 →</button>
+              <button class="ghost" onclick="switchSettingsTab('providers')" id="settingsProvQuickBtn" data-i18n="btn_go_config">去配置 →</button>
             </div>
             <div class="settings-row">
               <div class="settings-row-info">
-                <div class="settings-row-title" id="settingsBiQuickTitle">🌐 真机页面检查（Playwright 0-Token 巡检）</div>
-                <div class="settings-row-desc" id="settingsBiQuickDesc">验收前自动打开真实页面抓取白屏、控制台报错、4xx/5xx 与截图交给 L2</div>
+                <div class="settings-row-title" id="settingsBiQuickTitle" data-i18n="set_bi_quick_title">🌐 真机页面检查（Playwright 0-Token 巡检）</div>
+                <div class="settings-row-desc" id="settingsBiQuickDesc" data-i18n="set_bi_quick_desc">验收前自动打开真实页面抓取白屏、控制台报错、4xx/5xx 与截图交给 L2</div>
               </div>
-              <button class="ghost" onclick="switchSettingsTab('inspect')" id="settingsBiQuickBtn">去配置 →</button>
+              <button class="ghost" onclick="switchSettingsTab('inspect')" id="settingsBiQuickBtn" data-i18n="btn_go_config">去配置 →</button>
             </div>
           </div>
         </div>
@@ -1929,20 +1929,20 @@
               <div class="card-title" style="margin-bottom:3px;" data-i18n="modal_providers_title">🔑 API Key、CLI 工具与本地大模型</div>
               <div class="muted" data-i18n="modal_providers_sub">按需配置云端密钥、本机 Ollama 或 CLI 工具路径，所有密钥仅存本机绝不入库</div>
             </div>
-            <button class="ghost" onclick="loadProvidersPane(true)" style="font-size:12px;">🔄 刷新检测</button>
+            <button class="ghost" onclick="loadProvidersPane(true)" style="font-size:12px;" data-i18n="btn_refresh_probe">🔄 刷新检测</button>
           </div>
 
           <div class="prov-subtabs" role="tablist">
             <button type="button" class="prov-subtab-btn active" data-psub="keys" onclick="switchProvSubtab('keys')">
-              <span>🔑 云端 API Key</span>
+              <span data-i18n="psub_keys">🔑 云端 API Key</span>
               <span id="provTabKeysPill" class="prov-sub-pill">0/4</span>
             </button>
             <button type="button" class="prov-subtab-btn" data-psub="ollama" onclick="switchProvSubtab('ollama')">
-              <span>🖥 本地 Ollama</span>
-              <span id="provTabOllamaPill" class="prov-sub-pill">检测中</span>
+              <span data-i18n="psub_ollama">🖥 本地 Ollama</span>
+              <span id="provTabOllamaPill" class="prov-sub-pill">-</span>
             </button>
             <button type="button" class="prov-subtab-btn" data-psub="cli" onclick="switchProvSubtab('cli')">
-              <span>🧰 CLI 工具</span>
+              <span data-i18n="psub_cli">🧰 CLI 工具</span>
               <span id="provTabCliPill" class="prov-sub-pill">-</span>
             </button>
           </div>
@@ -1951,8 +1951,8 @@
           <div id="provSub-keys" class="prov-subpane active">
             <div id="provKeysList" class="prov-keys-grid"></div>
             <div class="prov-footer-bar">
-              <div class="prov-sec-note" id="provCredPathHint">🔒 仅保存在本机 <code>~/.aiteam/credentials.json</code>（0600 权限），绝不会写入项目或 Git。</div>
-              <button class="primary" onclick="saveAllProviderKeys()" style="font-size:12px;">💾 保存全部改动</button>
+              <div class="prov-sec-note" id="provCredPathHint" data-i18n-html="prov_cred_note">🔒 仅保存在本机 <code>~/.aiteam/credentials.json</code>（0600 权限），绝不会写入项目或 Git。</div>
+              <button class="primary" onclick="saveAllProviderKeys()" style="font-size:12px;" data-i18n="btn_save_all_changes">💾 保存全部改动</button>
             </div>
           </div>
 
@@ -1961,46 +1961,46 @@
             <div class="prov-ollama-card">
               <div class="row" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
                 <div class="row" style="gap:8px; flex-wrap:wrap;">
-                  <strong style="font-size:13.5px;">本机 Ollama 服务（0 元离线）</strong>
-                  <span id="provOllamaStatusBadge" class="prov-status-dot idle">检测中...</span>
+                  <strong style="font-size:13.5px;" data-i18n="prov_ollama_heading">本机 Ollama 服务（0 元离线）</strong>
+                  <span id="provOllamaStatusBadge" class="prov-status-dot idle" data-i18n="prov_probing">检测中...</span>
                 </div>
-                <button class="ghost" onclick="testOllamaConnectionUi()" style="font-size:12px;">🔍 测试连接并刷新</button>
+                <button class="ghost" onclick="testOllamaConnectionUi()" style="font-size:12px;" data-i18n="btn_test_ollama">🔍 测试连接并刷新</button>
               </div>
 
               <div class="prov-grid-2">
                 <div class="prov-field">
-                  <label for="provOllamaModelInput">默认本地模型（点下方标签或手填）</label>
-                  <input id="provOllamaModelInput" type="text" list="dl_prov_ollama" placeholder="如 qwen2.5-coder:14b" />
+                  <label for="provOllamaModelInput" data-i18n="lbl_ollama_model">默认本地模型（点下方标签或手填）</label>
+                  <input id="provOllamaModelInput" type="text" list="dl_prov_ollama" data-i18n-ph="ph_ollama_model" placeholder="如 qwen2.5-coder:14b" />
                   <datalist id="dl_prov_ollama"></datalist>
                 </div>
                 <div class="prov-field">
-                  <label for="provOllamaUrl">服务地址 (Base URL)</label>
+                  <label for="provOllamaUrl" data-i18n="lbl_ollama_url">服务地址 (Base URL)</label>
                   <input id="provOllamaUrl" type="text" placeholder="http://127.0.0.1:11434/v1" />
                 </div>
               </div>
 
               <div>
-                <div class="muted" style="font-size:11.5px; margin-bottom:6px;">本机已安装模型（点击即选中）：</div>
+                <div class="muted" style="font-size:11.5px; margin-bottom:6px;" data-i18n="lbl_ollama_installed">本机已安装模型（点击即选中）：</div>
                 <div id="provOllamaChips" class="row" style="gap:6px; flex-wrap:wrap;"></div>
               </div>
 
               <details class="prov-adv-details">
-                <summary id="provOllamaAdvSummary">⚙ 高级推理参数（上下文窗口 / 最大输出 / 显存常驻 / 超时）</summary>
+                <summary id="provOllamaAdvSummary" data-i18n="ollama_adv_summary">⚙ 高级推理参数（上下文窗口 / 最大输出 / 显存常驻 / 超时）</summary>
                 <div class="prov-grid-4">
                   <div class="prov-field">
-                    <label for="provOllamaCtx">上下文窗口 (num_ctx)</label>
+                    <label for="provOllamaCtx" data-i18n="lbl_ollama_ctx">上下文窗口 (num_ctx)</label>
                     <input id="provOllamaCtx" type="number" min="4096" max="131072" step="1024" value="8192" />
                   </div>
                   <div class="prov-field">
-                    <label for="provOllamaPredict">最大输出 (num_predict)</label>
+                    <label for="provOllamaPredict" data-i18n="lbl_ollama_predict">最大输出 (num_predict)</label>
                     <input id="provOllamaPredict" type="number" min="256" max="16384" step="256" value="2048" />
                   </div>
                   <div class="prov-field">
-                    <label for="provOllamaKeepAlive">显存常驻 (keep_alive)</label>
-                    <input id="provOllamaKeepAlive" type="text" value="30m" placeholder="如 30m / 1h / 0" />
+                    <label for="provOllamaKeepAlive" data-i18n="lbl_ollama_keepalive">显存常驻 (keep_alive)</label>
+                    <input id="provOllamaKeepAlive" type="text" value="30m" data-i18n-ph="ph_ollama_keepalive" placeholder="如 30m / 1h / 0" />
                   </div>
                   <div class="prov-field">
-                    <label for="provOllamaIdle">推理超时秒 (idle_timeout)</label>
+                    <label for="provOllamaIdle" data-i18n="lbl_ollama_idle">推理超时秒 (idle_timeout)</label>
                     <input id="provOllamaIdle" type="number" min="30" max="1800" step="30" value="300" />
                   </div>
                 </div>
@@ -2011,10 +2011,10 @@
 
             <div class="prov-footer-bar">
               <div class="row" style="gap:8px; flex-wrap:wrap;">
-                <button class="primary" onclick="saveOllamaConfigUi('')" style="font-size:12px;">💾 保存配置</button>
-                <button class="ghost" onclick="saveOllamaConfigUi('local')" style="font-size:12px;">🚀 设为 L3 编码模型</button>
+                <button class="primary" onclick="saveOllamaConfigUi('')" style="font-size:12px;" data-i18n="btn_save_cfg">💾 保存配置</button>
+                <button class="ghost" onclick="saveOllamaConfigUi('local')" style="font-size:12px;" data-i18n="btn_set_l3_ollama">🚀 设为 L3 编码模型</button>
               </div>
-              <button class="ghost" onclick="switchSettingsTab('models')" style="font-size:12px;">去「模型与策略」指派角色 →</button>
+              <button class="ghost" onclick="switchSettingsTab('models')" style="font-size:12px;" data-i18n="btn_go_models_tab">去「模型与策略」指派角色 →</button>
             </div>
           </div>
 
@@ -2022,8 +2022,8 @@
           <div id="provSub-cli" class="prov-subpane">
             <div id="provCliList" class="prov-cli-list"></div>
             <div class="prov-footer-bar">
-              <span class="prov-sec-note">默认自动从系统 PATH 检测；仅在系统找不到某个工具时，点对应行右侧「⚙ 路径」手动指定。</span>
-              <button class="primary" onclick="saveCliPathsUi()" style="font-size:12px;">💾 保存自定义路径</button>
+              <span class="prov-sec-note" data-i18n="prov_cli_note">默认自动从系统 PATH 检测；仅在系统找不到某个工具时，点对应行右侧「⚙ 路径」手动指定。</span>
+              <button class="primary" onclick="saveCliPathsUi()" style="font-size:12px;" data-i18n="btn_save_cli_paths">💾 保存自定义路径</button>
             </div>
           </div>
         </div>
@@ -2035,22 +2035,22 @@
               <div class="card-title" data-i18n="modal_models_title">🤖 AI 模型与引擎管理</div>
               <div class="muted" data-i18n="modal_models_sub">5 个核心角色各选各的引擎和模型（支持选云端或本机 Ollama），修改后自动保存并在下一轮立即生效。</div>
             </div>
-            <button id="modelsToProvidersBtn" class="ghost" onclick="switchSettingsTab('providers')" style="font-size:12px;">🔑 配置 API Key / CLI / 本地 Ollama →</button>
+            <button id="modelsToProvidersBtn" class="ghost" onclick="switchSettingsTab('providers')" style="font-size:12px;" data-i18n="btn_models_to_prov">🔑 配置 API Key / CLI / 本地 Ollama →</button>
           </div>
           <div class="wf-card">
             <div style="font-weight:700; font-size:13px;" data-i18n="wf_title">⚡ AI Team 固定黄金工作流</div>
             <div class="wf-chain">
-              <span class="wf-pill">L1 蓝图与拆任务</span>
+              <span class="wf-pill" data-i18n="wf_step_l1">L1 蓝图与拆任务</span>
               <span class="wf-arrow">→</span>
-              <span class="wf-pill">L3 写代码</span>
+              <span class="wf-pill" data-i18n="wf_step_l3">L3 写代码</span>
               <span class="wf-arrow">→</span>
-              <span class="wf-pill neutral">本地 0-Token 门禁</span>
+              <span class="wf-pill neutral" data-i18n="wf_step_gates">本地 0-Token 门禁</span>
               <span class="wf-arrow">→</span>
-              <span class="wf-pill">R 审代码</span>
+              <span class="wf-pill" data-i18n="wf_step_r">R 审代码</span>
               <span class="wf-arrow">→</span>
-              <span class="wf-pill">L2 验效果</span>
+              <span class="wf-pill" data-i18n="wf_step_l2">L2 验效果</span>
               <span class="wf-arrow">→</span>
-              <span class="wf-pill ok">自动存档</span>
+              <span class="wf-pill ok" data-i18n="wf_step_commit">自动存档</span>
             </div>
             <div class="wf-note" data-i18n="wf_escalation_hint">自动排错升级：第 1~3 轮新问题由 L3 极简修错 → 第 4~5 轮由 L2 出方案交 L3 落地 → 第 6 轮或同错由 L2 亲自接管，并用独立新会话终审（防自写自审）。云端或本地直接在下方角色卡片里选即可。</div>
             <div class="wf-toggles">
@@ -2066,9 +2066,9 @@
           </div>
           <div id="modelsGrid" class="grid-2" style="gap:10px; overflow-y:auto; flex:1; padding-right:4px;"></div>
           <div class="row" style="justify-content:space-between; margin-top:2px; flex-wrap:wrap; gap:8px;">
-            <span id="modelsLiveSaveHint" class="muted" style="font-size:12px;">✨ 任意修改会自动保存并立即生效（无需刷新或重启）</span>
+            <span id="modelsLiveSaveHint" class="muted" style="font-size:12px;" data-i18n="models_live_save_hint">✨ 任意修改会自动保存并立即生效（无需刷新或重启）</span>
             <div class="row" style="gap:8px; flex-wrap:wrap;">
-              <button class="ghost" onclick="saveModelsConfig(false, true)" title="将当前配队保存为本机全局默认，以后每个新建项目自动套用" style="font-size:12px;">🌍 设为所有新项目默认</button>
+              <button class="ghost" onclick="saveModelsConfig(false, true)" data-i18n="btn_save_global_default" data-i18n-title="tip_save_global_default" title="将当前配队保存为本机全局默认，以后每个新建项目自动套用" style="font-size:12px;">🌍 设为所有新项目默认</button>
               <button class="primary" onclick="saveModelsConfig(true, false)" data-i18n="btn_save_models">💾 保存并关闭</button>
             </div>
           </div>
@@ -2098,11 +2098,11 @@
                 </label>
               </div>
               <div class="row" style="gap:8px; flex-wrap:wrap; margin-top:4px;">
-                <span class="muted" style="min-width:104px; font-size:12px;">看图验收时机:</span>
+                <span class="muted" style="min-width:104px; font-size:12px;" data-i18n="lbl_bi_visual_mode">看图验收时机:</span>
                 <select id="biVisualModeSelect" class="row-grow" onchange="saveBrowserInspectConfig(false)">
-                  <option value="final_ui_only">仅在最后一个 UI 任务 &amp; 手动「🎨 UI 精修」时看图（推荐·省时间省 Token）</option>
-                  <option value="every_frontend">每个涉及前端的任务都自动看图验收</option>
-                  <option value="manual">仅手动点击「🎨 UI 体检与精修」时看图</option>
+                  <option value="final_ui_only" data-i18n="opt_bi_final_ui">仅在最后一个 UI 任务 &amp; 手动「🎨 UI 精修」时看图（推荐·省时间省 Token）</option>
+                  <option value="every_frontend" data-i18n="opt_bi_every_fe">每个涉及前端的任务都自动看图验收</option>
+                  <option value="manual" data-i18n="opt_bi_manual">仅手动点击「🎨 UI 体检与精修」时看图</option>
                 </select>
               </div>
             </div>
@@ -2110,30 +2110,30 @@
           <div class="card" style="padding:12px 14px; margin:0; background:var(--panel-2);">
             <div class="col" style="gap:8px;">
               <div class="row" style="gap:8px;">
-                <span class="muted" style="min-width:104px;">前端页面 URL:</span>
-                <input id="biUrlInput" class="row-grow" type="text" placeholder="例如：http://127.0.0.1:5173" onblur="saveBrowserInspectConfig(false)" />
+                <span class="muted" style="min-width:104px;" data-i18n="lbl_bi_url">前端页面 URL:</span>
+                <input id="biUrlInput" class="row-grow" type="text" data-i18n-ph="ph_bi_url" placeholder="例如：http://127.0.0.1:5173" onblur="saveBrowserInspectConfig(false)" />
               </div>
               <div class="row" style="gap:8px;">
-                <span class="muted" style="min-width:104px;">巡检路由列表:</span>
-                <input id="biRoutesInput" class="row-grow" type="text" placeholder="逗号分隔，例如：/, /projects" onblur="saveBrowserInspectConfig(false)" />
+                <span class="muted" style="min-width:104px;" data-i18n="lbl_bi_routes">巡检路由列表:</span>
+                <input id="biRoutesInput" class="row-grow" type="text" data-i18n-ph="ph_bi_routes" placeholder="逗号分隔，例如：/, /projects" onblur="saveBrowserInspectConfig(false)" />
               </div>
               <div class="row" style="gap:8px;">
-                <span class="muted" style="min-width:104px;">前端启动命令:</span>
-                <input id="biFeCmdInput" class="row-grow" type="text" placeholder="可选（服务已启动可留空），如：cd frontend && npm run dev -- --port 5173" onblur="saveBrowserInspectConfig(false)" />
+                <span class="muted" style="min-width:104px;" data-i18n="lbl_bi_fe_cmd">前端启动命令:</span>
+                <input id="biFeCmdInput" class="row-grow" type="text" data-i18n-ph="ph_bi_fe_cmd" placeholder="可选（服务已启动可留空），如：cd frontend && npm run dev -- --port 5173" onblur="saveBrowserInspectConfig(false)" />
               </div>
               <div class="row" style="gap:8px;">
-                <span class="muted" style="min-width:104px;">后端启动命令:</span>
-                <input id="biBeCmdInput" class="row-grow" type="text" placeholder="可选，如：cd backend && .venv/bin/uvicorn app.main:app --port 8000" onblur="saveBrowserInspectConfig(false)" />
+                <span class="muted" style="min-width:104px;" data-i18n="lbl_bi_be_cmd">后端启动命令:</span>
+                <input id="biBeCmdInput" class="row-grow" type="text" data-i18n-ph="ph_bi_be_cmd" placeholder="可选，如：cd backend && .venv/bin/uvicorn app.main:app --port 8000" onblur="saveBrowserInspectConfig(false)" />
               </div>
               <div class="row" style="gap:8px;">
-                <span class="muted" style="min-width:104px;">后端健康检查:</span>
-                <input id="biBeHealthInput" class="row-grow" type="text" placeholder="可选，如：http://127.0.0.1:8000/health" onblur="saveBrowserInspectConfig(false)" />
+                <span class="muted" style="min-width:104px;" data-i18n="lbl_bi_be_health">后端健康检查:</span>
+                <input id="biBeHealthInput" class="row-grow" type="text" data-i18n-ph="ph_bi_be_health" placeholder="可选，如：http://127.0.0.1:8000/health" onblur="saveBrowserInspectConfig(false)" />
               </div>
             </div>
           </div>
           <div class="row" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
-            <button id="biTestRunBtn" class="ghost" onclick="testBrowserInspectNow()">🧪 立即试跑一次巡检</button>
-            <button class="primary" onclick="saveBrowserInspectConfig(true)">💾 保存并关闭</button>
+            <button id="biTestRunBtn" class="ghost" onclick="testBrowserInspectNow()" data-i18n="btn_bi_test_now">🧪 立即试跑一次巡检</button>
+            <button class="primary" onclick="saveBrowserInspectConfig(true)" data-i18n="btn_save_close">💾 保存并关闭</button>
           </div>
           <div id="biTestOutputBox" class="card" style="display:none; padding:12px 14px; margin:0;"></div>
         </div>
@@ -2147,7 +2147,7 @@
           <div class="row" style="gap:8px; flex-wrap:wrap;">
             <select id="errorsProjectFilter" onchange="refreshErrorsModal()" style="min-width:180px;"></select>
             <button class="ghost" onclick="refreshErrorsModal()" data-i18n="btn_refresh">刷新</button>
-            <button id="errorsL1AssistBtn" class="ghost" onclick="toggleL1Assist()" style="font-size:12px;">🧠 L1(agy)协助排错: 关</button>
+            <button id="errorsL1AssistBtn" class="ghost" onclick="toggleL1Assist()" style="font-size:12px;" data-i18n="btn_errors_l1_off">🧠 L1(agy)协助排错: 关</button>
             <button class="danger" onclick="clearCentralErrorsUi()" data-i18n="btn_clear_errors">清空报错</button>
             <span id="errorsCountBadge" class="badge">0</span>
           </div>
@@ -2167,7 +2167,7 @@
         <div class="muted" data-i18n="modal_gh_sub">一站式完成本地 Commit、拉取远端、推送 GitHub、分支切换与 PR 创建（AI 自动流程严禁直推 main/master）</div>
       </div>
       <div class="row" style="gap:6px;">
-        <button class="ghost" onclick="openGithubModal()" title="刷新 Git 状态">🔄</button>
+        <button class="ghost" onclick="openGithubModal()" data-i18n-title="tip_refresh_git" title="刷新 Git 状态">🔄</button>
         <button class="ghost" onclick="closeGithubModal()">✕</button>
       </div>
     </div>
@@ -2230,13 +2230,13 @@
       <div>
         <div class="row" style="gap:8px; flex-wrap:wrap;">
           <div class="card-title" data-i18n="modal_run_title">🚀 运行与交付中心</div>
-          <span id="runAppTypeBadge" class="badge blue">📦 通用项目</span>
-          <span id="runAppSourceBadge" class="badge">0-Token 自动识别</span>
+          <span id="runAppTypeBadge" class="badge blue" data-i18n="run_type_generic">📦 通用项目</span>
+          <span id="runAppSourceBadge" class="badge" data-i18n="run_source_auto">0-Token 自动识别</span>
         </div>
         <div id="runAppSubtitle" class="muted" style="margin-top:2px;" data-i18n="modal_run_sub">一键启动当前项目体验效果；也可以复制命令脱离 AI Team 独立运行或写入 README。</div>
       </div>
       <div class="row" style="gap:6px;">
-        <button id="runRedetectBtn" class="ghost" onclick="detectRunGuide(false)" title="0-Token 重新扫描项目启动配置">🔄</button>
+        <button id="runRedetectBtn" class="ghost" onclick="detectRunGuide(false)" data-i18n-title="tip_run_redetect" title="0-Token 重新扫描项目启动配置">🔄</button>
         <button class="ghost" onclick="closeRunAppModal()">✕</button>
       </div>
     </div>
@@ -2255,17 +2255,17 @@
       <div class="card" style="padding:12px 14px; margin:0;">
         <div class="row" style="justify-content:space-between; margin-bottom:6px; flex-wrap:wrap; gap:8px;">
           <strong style="font-size:13px;" data-i18n="run_launch_title">2. 一键运行体验</strong>
-          <span id="runRunnerStatusBadge" class="badge">空闲</span>
+          <span id="runRunnerStatusBadge" class="badge" data-i18n="idle">空闲</span>
         </div>
         <div id="runAppSummaryText" class="muted" style="margin-bottom:10px; line-height:1.6;"></div>
         <div class="row" style="gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-          <button id="runAppStartBtn" class="success" onclick="toggleRunApp()">▶ 一键启动项目</button>
+          <button id="runAppStartBtn" class="success" onclick="toggleRunApp()" data-i18n="btn_run_start">▶ 一键启动项目</button>
           <a id="runAppOpenUrlBtn" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;">
-            <button type="button" class="primary">🌐 在浏览器打开</button>
+            <button type="button" class="primary" data-i18n="btn_open_browser">🌐 在浏览器打开</button>
           </a>
-          <button id="runAppInstallBtn" style="display:none;" onclick="startAppAction('install')">📦 一键安装依赖</button>
-          <button id="runAppBuildBtn" style="display:none;" onclick="startAppAction('build')">🔨 构建 / 打包</button>
-          <button class="ghost" onclick="closeRunAppModal(); openUiPolishModal();" title="把当前运行界面截张图贴进去，让强模型一次性美化排版与样式">🎨 UI 体检与精修</button>
+          <button id="runAppInstallBtn" style="display:none;" onclick="startAppAction('install')" data-i18n="btn_run_install">📦 一键安装依赖</button>
+          <button id="runAppBuildBtn" style="display:none;" onclick="startAppAction('build')" data-i18n="btn_run_build">🔨 构建 / 打包</button>
+          <button class="ghost" onclick="closeRunAppModal(); openUiPolishModal();" data-i18n="btn_ui_polish" data-i18n-title="tip_ui_polish" title="把当前运行界面截张图贴进去，让强模型一次性美化排版与样式">🎨 UI 体检与精修</button>
           <button class="ghost" onclick="openProjectFolder()" data-i18n="btn_open_folder">📂 在 Finder 打开</button>
         </div>
 
@@ -2273,22 +2273,22 @@
 
         <div id="runAppConsoleWrap" style="display:none; flex-direction:column; gap:8px;">
           <div class="row" style="justify-content:space-between;">
-            <span id="runAppConsoleTitle" class="muted" style="font-size:11.5px; font-family:var(--mono);">实时运行输出</span>
-            <button class="ghost" style="font-size:11px; padding:2px 8px;" onclick="copyTextValue(document.getElementById('runAppConsole').textContent, '已复制运行日志')">📋 复制日志</button>
+            <span id="runAppConsoleTitle" class="muted" style="font-size:11.5px; font-family:var(--mono);" data-i18n="run_live_output">实时运行输出</span>
+            <button class="ghost" style="font-size:11px; padding:2px 8px;" onclick="copyTextValue(document.getElementById('runAppConsole').textContent, t('toast_copied_logs'))" data-i18n="btn_copy_logs">📋 复制日志</button>
           </div>
           <pre id="runAppConsole" class="run-console-pre"></pre>
         </div>
 
         <div id="runAppCrashBox" class="run-crash-box" style="margin-top:10px;">
-          <div style="font-weight:700; font-size:13px; color:#fca5a5;" id="runAppCrashTitle">⚠️ 启动过程中遇到报错</div>
-          <div class="muted" style="font-size:12px;" id="runAppCrashHint">你可以把真实启动报错一键交给 Quick 快修自动修复，修完后再回来点「一键启动项目」。</div>
+          <div style="font-weight:700; font-size:13px; color:#fca5a5;" id="runAppCrashTitle" data-i18n="run_crash_title">⚠️ 启动过程中遇到报错</div>
+          <div class="muted" style="font-size:12px;" id="runAppCrashHint" data-i18n="run_crash_hint">你可以把真实启动报错一键交给 Quick 快修自动修复，修完后再回来点「一键启动项目」。</div>
           <div id="runAppPortActions" class="row" style="gap:8px; flex-wrap:wrap; display:none;">
-            <button id="runAppAltPortBtn" class="success" onclick="retryAppWithAltPort()">🔀 改用空闲端口重新启动</button>
-            <button class="ghost" onclick="sendStartupErrorToQuick(false)">✎ 仍交给 Quick 调整项目端口</button>
+            <button id="runAppAltPortBtn" class="success" onclick="retryAppWithAltPort()" data-i18n="btn_run_alt_port">🔀 改用空闲端口重新启动</button>
+            <button class="ghost" onclick="sendStartupErrorToQuick(false)" data-i18n="btn_run_quick_port">✎ 仍交给 Quick 调整项目端口</button>
           </div>
           <div id="runAppCrashActions" class="row" style="gap:8px; flex-wrap:wrap;">
-            <button class="primary" onclick="sendStartupErrorToQuick(true)">⚡ 一键让 Quick 自动修好</button>
-            <button onclick="sendStartupErrorToQuick(false)">✎ 填入快修框微调</button>
+            <button class="primary" onclick="sendStartupErrorToQuick(true)" data-i18n="btn_run_quick_auto">⚡ 一键让 Quick 自动修好</button>
+            <button onclick="sendStartupErrorToQuick(false)" data-i18n="btn_run_quick_fill">✎ 填入快修框微调</button>
           </div>
         </div>
       </div>
@@ -2298,8 +2298,8 @@
         <div class="row" style="justify-content:space-between; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
           <strong style="font-size:13px;" data-i18n="run_standalone_title">3. 下次脱离 AI Team 如何自己启动</strong>
           <div class="row" style="gap:6px;">
-            <button class="ghost" style="font-size:12px; padding:4px 10px;" onclick="copyStandaloneCmds()">📋 复制命令</button>
-            <button id="runSyncReadmeBtn" class="ghost" style="font-size:12px; padding:4px 10px;" onclick="syncProjectReadme()">📝 写入 README.md</button>
+            <button class="ghost" style="font-size:12px; padding:4px 10px;" onclick="copyStandaloneCmds()" data-i18n="btn_copy_cmds">📋 复制命令</button>
+            <button id="runSyncReadmeBtn" class="ghost" style="font-size:12px; padding:4px 10px;" onclick="syncProjectReadme()" data-i18n="btn_sync_readme">📝 写入 README.md</button>
           </div>
         </div>
         <pre id="runStandalonePre" class="run-cmd-pre">-</pre>
@@ -2311,33 +2311,33 @@
         <summary style="font-weight:600; font-size:12.5px; cursor:pointer; user-select:none;" data-i18n="run_custom_summary">⚙ 识别不准或需要自定义？点此让 AI 识别或手动修改启动命令</summary>
         <div class="col" style="gap:8px; margin-top:10px;">
           <div class="row" style="gap:8px; flex-wrap:wrap;">
-            <button id="runAiDetectBtn" class="primary" onclick="detectRunGuide(true)">✨ 让 AI 识别并补充启动指南</button>
-            <span class="muted" style="font-size:11.5px;">按需调用 1 次轻量模型分析复杂/多服务项目并同步更新指南</span>
+            <button id="runAiDetectBtn" class="primary" onclick="detectRunGuide(true)" data-i18n="btn_run_ai_detect">✨ 让 AI 识别并补充启动指南</button>
+            <span class="muted" style="font-size:11.5px;" data-i18n="run_ai_detect_note">按需调用 1 次轻量模型分析复杂/多服务项目并同步更新指南</span>
           </div>
           <div class="grid-2" style="gap:8px;">
             <label class="col" style="gap:4px; font-size:12px;">
-              <span class="muted">启动运行命令 (run_cmd)</span>
-              <input id="rgRunCmdInput" type="text" placeholder="例如：npm run dev 或 .venv/bin/python app.py" />
+              <span class="muted" data-i18n="lbl_rg_run_cmd">启动运行命令 (run_cmd)</span>
+              <input id="rgRunCmdInput" type="text" data-i18n-ph="ph_rg_run_cmd" placeholder="例如：npm run dev 或 .venv/bin/python app.py" />
             </label>
             <label class="col" style="gap:4px; font-size:12px;">
-              <span class="muted">首次安装依赖命令 (install_cmd)</span>
-              <input id="rgInstallCmdInput" type="text" placeholder="例如：npm install 或 pip install -r requirements.txt" />
+              <span class="muted" data-i18n="lbl_rg_install_cmd">首次安装依赖命令 (install_cmd)</span>
+              <input id="rgInstallCmdInput" type="text" data-i18n-ph="ph_rg_install_cmd" placeholder="例如：npm install 或 pip install -r requirements.txt" />
             </label>
             <label class="col" style="gap:4px; font-size:12px;">
-              <span class="muted">构建 / 打包命令 (build_cmd，可选)</span>
-              <input id="rgBuildCmdInput" type="text" placeholder="例如：npm run build" />
+              <span class="muted" data-i18n="lbl_rg_build_cmd">构建 / 打包命令 (build_cmd，可选)</span>
+              <input id="rgBuildCmdInput" type="text" data-i18n-ph="ph_rg_build_cmd" placeholder="例如：npm run build" />
             </label>
             <label class="col" style="gap:4px; font-size:12px;">
-              <span class="muted">预期访问网址 (Web 类可选，桌面端留空)</span>
-              <input id="rgUrlInput" type="text" placeholder="例如：http://localhost:5173" />
+              <span class="muted" data-i18n="lbl_rg_url">预期访问网址 (Web 类可选，桌面端留空)</span>
+              <input id="rgUrlInput" type="text" data-i18n-ph="ph_rg_url" placeholder="例如：http://localhost:5173" />
             </label>
           </div>
           <label class="col" style="gap:4px; font-size:12px;">
-            <span class="muted">人话使用说明 (summary)</span>
-            <input id="rgSummaryInput" type="text" placeholder="一句话说明点启动后会看到什么..." />
+            <span class="muted" data-i18n="lbl_rg_summary">人话使用说明 (summary)</span>
+            <input id="rgSummaryInput" type="text" data-i18n-ph="ph_rg_summary" placeholder="一句话说明点启动后会看到什么..." />
           </label>
           <div class="row" style="justify-content:flex-end;">
-            <button class="primary" onclick="saveRunGuideManual()">💾 保存启动配置</button>
+            <button class="primary" onclick="saveRunGuideManual()" data-i18n="btn_save_run_guide">💾 保存启动配置</button>
           </div>
         </div>
       </details>
@@ -2350,24 +2350,24 @@
   <div class="modal polish-modal">
     <div class="polish-head">
       <div class="polish-head-text">
-        <div class="polish-title">🎨 一键美化界面</div>
-        <div class="polish-sub">贴一张现在的界面截图、选个喜欢的风格，AI 帮你重新打磨排版与配色（只美化外观，不会改坏功能）</div>
+        <div class="polish-title" data-i18n="polish_title">🎨 一键美化界面</div>
+        <div class="polish-sub" data-i18n="polish_sub">贴一张现在的界面截图、选个喜欢的风格，AI 帮你重新打磨排版与配色（只美化外观，不会改坏功能）</div>
       </div>
-      <button class="ghost polish-close-btn" onclick="closeUiPolishModal()" aria-label="关闭">✕</button>
+      <button class="ghost polish-close-btn" onclick="closeUiPolishModal()" aria-label="Close">✕</button>
     </div>
 
     <div class="polish-body">
       <div class="polish-step">
         <div class="polish-step-head">
           <span class="polish-step-num">1</span>
-          <span class="polish-step-title">贴一张现在的界面截图</span>
-          <span class="badge blue" style="font-size:10.5px;">支持 ⌘V 直接粘贴</span>
+          <span class="polish-step-title" data-i18n="polish_step1_title">贴一张现在的界面截图</span>
+          <span class="badge blue" style="font-size:10.5px;" data-i18n="polish_paste_badge">支持 ⌘V 直接粘贴</span>
         </div>
         <input id="polishImgFileInput" type="file" accept="image/*" multiple style="display:none;" onchange="uploadImagesToSlot('polish', this.files); this.value='';" />
         <div id="polishDropZone" class="img-drop-zone" onclick="triggerImagePick('polish')" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="this.classList.remove('drag-over'); handleComposerDrop(event, 'polish')">
           <div style="font-size:20px; margin-bottom:4px;">📸</div>
-          <div style="font-size:13px; font-weight:600; color:var(--text);">按 ⌘V 粘贴截图，或点此选图 / 拖进来</div>
-          <div class="muted" style="font-size:11.5px; margin-top:3px;">可传当前画面，也可以顺手贴一张你喜欢的参考风格图（最多 4 张）</div>
+          <div style="font-size:13px; font-weight:600; color:var(--text);" data-i18n="polish_drop_title">按 ⌘V 粘贴截图，或点此选图 / 拖进来</div>
+          <div class="muted" style="font-size:11.5px; margin-top:3px;" data-i18n="polish_drop_sub">可传当前画面，也可以顺手贴一张你喜欢的参考风格图（最多 4 张）</div>
         </div>
         <div id="polishImgStrip" class="img-attach-strip"></div>
         <div id="polishVisionWarn" class="vision-warn-pill"></div>
@@ -2376,58 +2376,58 @@
       <div class="polish-step">
         <div class="polish-step-head">
           <span class="polish-step-num">2</span>
-          <span class="polish-step-title">选个想要的风格（可多选，也可直接打字说明）</span>
+          <span class="polish-step-title" data-i18n="polish_step2_title">选个想要的风格（可多选，也可直接打字说明）</span>
         </div>
         <div class="polish-style-grid" id="polishStyleGrid">
           <button type="button" class="polish-style-card selected" data-preset="fix_layout" onclick="togglePolishStyle(this)">
             <span class="polish-style-icon">🧹</span>
             <span class="polish-style-meta">
-              <span class="polish-style-name"><span>先修排版硬伤</span><span class="polish-style-chk">✓ 已选</span></span>
-              <span class="polish-style-desc">治文字粘连、按钮折行、缺失关闭/设置键与大面积留白</span>
+              <span class="polish-style-name"><span data-i18n="polish_card_fix_title">先修排版硬伤</span><span class="polish-style-chk" data-i18n="polish_selected">✓ 已选</span></span>
+              <span class="polish-style-desc" data-i18n="polish_card_fix_desc">治文字粘连、按钮折行、缺失关闭/设置键与大面积留白</span>
             </span>
           </button>
           <button type="button" class="polish-style-card" data-preset="macos" onclick="togglePolishStyle(this)">
             <span class="polish-style-icon">🍎</span>
             <span class="polish-style-meta">
-              <span class="polish-style-name"><span>苹果极简浅色风</span><span class="polish-style-chk">✓ 已选</span></span>
-              <span class="polish-style-desc">柔和浅灰底 + 干净白卡片，清爽耐看有质感</span>
+              <span class="polish-style-name"><span data-i18n="polish_card_mac_title">苹果极简浅色风</span><span class="polish-style-chk" data-i18n="polish_selected">✓ 已选</span></span>
+              <span class="polish-style-desc" data-i18n="polish_card_mac_desc">柔和浅灰底 + 干净白卡片，清爽耐看有质感</span>
             </span>
           </button>
           <button type="button" class="polish-style-card" data-preset="linear" onclick="togglePolishStyle(this)">
             <span class="polish-style-icon">🖤</span>
             <span class="polish-style-meta">
-              <span class="polish-style-name"><span>暗黑极客高级风</span><span class="polish-style-chk">✓ 已选</span></span>
-              <span class="polish-style-desc">深邃层次底色 + 细腻微光边框，现代专业感</span>
+              <span class="polish-style-name"><span data-i18n="polish_card_lin_title">暗黑极客高级风</span><span class="polish-style-chk" data-i18n="polish_selected">✓ 已选</span></span>
+              <span class="polish-style-desc" data-i18n="polish_card_lin_desc">深邃层次底色 + 细腻微光边框，现代专业感</span>
             </span>
           </button>
           <button type="button" class="polish-style-card" data-preset="paper" onclick="togglePolishStyle(this)">
             <span class="polish-style-icon">☀️</span>
             <span class="polish-style-meta">
-              <span class="polish-style-name"><span>温润纸感轻盈风</span><span class="polish-style-chk">✓ 已选</span></span>
-              <span class="polish-style-desc">暖白自然配色 + 舒适呼吸留白，柔和不刺眼</span>
+              <span class="polish-style-name"><span data-i18n="polish_card_pap_title">温润纸感轻盈风</span><span class="polish-style-chk" data-i18n="polish_selected">✓ 已选</span></span>
+              <span class="polish-style-desc" data-i18n="polish_card_pap_desc">暖白自然配色 + 舒适呼吸留白，柔和不刺眼</span>
             </span>
           </button>
         </div>
-        <textarea id="polishNoteInput" class="polish-textarea" rows="3" placeholder="还有什么具体想法？（可选）比如：顶部数据粘在一起、没有关闭按钮、想要更宽敞一点…" onpaste="handleComposerPaste(event, 'polish')"></textarea>
+        <textarea id="polishNoteInput" class="polish-textarea" rows="3" data-i18n-ph="ph_polish_note" placeholder="还有什么具体想法？（可选）比如：顶部数据粘在一起、没有关闭按钮、想要更宽敞一点…" onpaste="handleComposerPaste(event, 'polish')"></textarea>
       </div>
 
       <div class="polish-step">
         <div class="polish-step-head">
           <span class="polish-step-num">3</span>
-          <span class="polish-step-title">本次美化使用的模型</span>
+          <span class="polish-step-title" data-i18n="polish_step3_title">本次美化使用的模型</span>
           <span id="polishCurrentDefaultHint" class="muted" style="font-size:11.5px; margin-left:auto;"></span>
         </div>
         <div class="polish-model-box">
           <select id="polishEngineSelect" style="min-width:185px;" onchange="onPolishModalEngineChange()">
-            <option value="auto">跟随设置默认（推荐）</option>
-            <option value="agy">agy（看图精修强）</option>
-            <option value="kimi">kimi（看图精修强）</option>
-            <option value="claude">claude（看图精修强）</option>
-            <option value="codex">codex（看图精修强）</option>
-            <option value="deepseek">deepseek（纯文本）</option>
-            <option value="ollama">ollama（本机纯文本）</option>
+            <option value="auto" data-i18n="opt_polish_auto">跟随设置默认（推荐）</option>
+            <option value="agy" data-i18n="opt_polish_agy">agy（看图精修强）</option>
+            <option value="kimi" data-i18n="opt_polish_kimi">kimi（看图精修强）</option>
+            <option value="claude" data-i18n="opt_polish_claude">claude（看图精修强）</option>
+            <option value="codex" data-i18n="opt_polish_codex">codex（看图精修强）</option>
+            <option value="deepseek" data-i18n="opt_polish_ds">deepseek（纯文本）</option>
+            <option value="ollama" data-i18n="opt_polish_oll">ollama（本机纯文本）</option>
           </select>
-          <input id="polishModelInput" class="row-grow" type="text" list="dl_polish_modal" placeholder="默认模型（可留空，或点选/手填模型名）" />
+          <input id="polishModelInput" class="row-grow" type="text" list="dl_polish_modal" data-i18n-ph="ph_polish_model" placeholder="默认模型（可留空，或点选/手填模型名）" />
           <datalist id="dl_polish_modal"></datalist>
         </div>
       </div>
@@ -2435,12 +2435,12 @@
 
     <div class="polish-foot">
       <div class="row" style="gap:14px; flex-wrap:wrap; font-size:12px;">
-        <label class="chk" title="网页类项目会自动顺手截一张实时画面交给 AI 看；桌面应用直接贴上面的截图即可"><input id="polishAutoCaptureChk" type="checkbox" checked /> 自动截取网页画面</label>
-        <label class="chk"><input id="polishNoCommitChk" type="checkbox" /> 改完先不自动存档</label>
+        <label class="chk" data-i18n-title="tip_polish_capture" title="网页类项目会自动顺手截一张实时画面交给 AI 看；桌面应用直接贴上面的截图即可"><input id="polishAutoCaptureChk" type="checkbox" checked /> <span data-i18n="chk_polish_capture">自动截取网页画面</span></label>
+        <label class="chk"><input id="polishNoCommitChk" type="checkbox" /> <span data-i18n="chk_polish_nocommit">改完先不自动存档</span></label>
       </div>
       <div class="row" style="gap:8px;">
-        <button class="ghost" onclick="closeUiPolishModal()">取消</button>
-        <button id="polishStartBtn" class="primary" onclick="runUiPolish()">🎨 立即帮我美化</button>
+        <button class="ghost" onclick="closeUiPolishModal()" data-i18n="btn_cancel">取消</button>
+        <button id="polishStartBtn" class="primary" onclick="runUiPolish()" data-i18n="btn_polish_start">🎨 立即帮我美化</button>
       </div>
     </div>
   </div>
@@ -2621,6 +2621,200 @@ const I18N = {
     est_tokens: "估算消耗",
     recent_tag: "最近",
     active_tag: "当前",
+    btn_restart_server: "🔄 后端已更新·点此重启",
+    tip_restart_server: "检测到后端代码已更新，点击原地重启以加载最新接口",
+    tip_run_app: "一键启动运行当前项目、查看访问网址与独立启动命令",
+    tip_settings: "打开统一设置（API Key、CLI 工具、本地大模型、角色模型与策略、真机巡检、流程报错与外观）",
+    tip_global_ai: "展开/收起右侧全局 L1 对话助手（可拖拽左侧边缘调宽）",
+    btn_chat_bp: "✨ 聊蓝图 / 修订",
+    tip_chat_bp: "在右侧全局栏打开 L1 蓝图共创与修订助手",
+    tip_sync_bp: "把最新蓝图改动自动同步给 L1，智能增删改未完成任务（已完成任务自动锁定）",
+    tip_dev_spec: "查看或编辑给 AI 团队阅读的完整工程原文 (.ai/SPEC.md)",
+    bp_diff_title: "✨ 蓝图修订变更记录",
+    bp_diff_base: "对比历史版本：",
+    btn_ui_polish: "🎨 UI 体检与精修",
+    tip_ui_polish: "贴图或自动截屏，让强模型一次性美化整站 UI 颜值与排版",
+    btn_chat_task: "💬 聊任务规划",
+    tip_chat_task: "在右侧全局栏打开 L1 任务规划助手",
+    dirty_guard_default: "检测到有未保存改动，为防失败回滚误伤本地代码，建议先存档再制作",
+    btn_commit_and_exec: "💾 一键先存档并启动",
+    tip_dirty_quick: "带着当前未提交改动直接继续制作（仅在明确要保留半成品续跑时勾选）",
+    delivery_title: "🎉 全部功能已制作完成！现在就启动体验吧",
+    delivery_sub: "已自动识别项目运行方式，点击右侧按钮一键启动，或查看独立启动步骤。",
+    btn_delivery_launch: "▶ 一键启动体验",
+    btn_run_guide: "📖 启动指南 & 命令",
+    btn_open_folder_short: "📂 打开目录",
+    tip_attach_img: "上传或 ⌘V 粘贴截图 / 参考设计图（最多 4 张）",
+    tip_quick_for_task: "关联未完成任务后，快修通过 R 会自动交由 L2 验收并把该任务标记为 done",
+    opt_quick_standalone: "不关联任务（独立快修）",
+    report_subtitle: "按精确 API 实测（含 DeepSeek 峰谷半价）与 CLI 订阅/未返用量严格分列，绝不拿粗估充当实花",
+    btn_ds_balance: "💰 查 DeepSeek 余额",
+    tip_ds_balance: "免费调用官方 GET /user/balance（0 Token），实时核对账户余额",
+    lessons_sync_hint: "最多自动保留 15 条去重规则，同步注入 L3 写码 + R 审查 + L2 验收（已停写废话流水账）",
+    btn_clean_legacy_mem: "🧹 清理旧版冗余流水账",
+    ph_new_lesson: "手动添加一条项目避坑铁律（例如：backend 必须用 .venv/bin/pytest，严禁改动未授权文件）...",
+    btn_add_lesson: "+ 添加铁律",
+    tip_resize_sidebar: "拖动调整助手宽度",
+    pane_bp_tab: "✨ 蓝图助手",
+    pane_task_tab: "💬 任务规划",
+    tip_collapse_sidebar: "收起右侧 L1 助手",
+    chip_bp_add: "➕ 新增功能建议",
+    chip_bp_simplify: "✂️ 精简复杂模块",
+    chip_bp_ux: "✨ 优化使用流程",
+    drawer_task_title: "💬 L1 任务规划助手",
+    btn_clear: "清空",
+    chip_tk_progress: "📊 盘点进度与缺口",
+    chip_tk_split: "✂️ 拆分过大任务",
+    chip_tk_clean: "🧹 清理冗余任务",
+    chip_tk_sync: "🔄 对照蓝图查漏",
+    task_chat_empty_hint: "在这里直接和 L1 聊任务规划：问进度、提新增/修改/删除想法。<strong>L1 会先给出建议方案，你点击「✅ 确认应用」后才会更新左侧任务清单</strong>（已完成任务自动锁定）。",
+    ph_task_chat: "和 L1 聊怎么调整任务，或直接 ⌘V 粘贴界面截图说明修改要求...",
+    btn_send_task_chat: "💬 发给 L1 讨论方案",
+    btn_direct_plan: "⚡ 直接执行",
+    tip_direct_plan: "跳过建议讨论，直接把输入框内容交给 L1 立即写入任务表",
+    tip_fresh_plan: "仅当你确实想归档整个旧任务清单、按蓝图从零全新拆解时勾选（仅对任务规划生效）",
+    set_general_sub: "界面主题、语言、开发者视角与自动排错开关，任意修改立即生效",
+    set_theme_title: "界面主题",
+    set_theme_desc: "在深色专注模式与亮色清爽模式之间自由切换",
+    set_lang_title: "界面语言 / Language",
+    set_lang_desc: "切换工作台文案语言",
+    set_dev_title: "🛠 开发者模式",
+    set_dev_desc: "关闭时使用极简人话视角；开启后展开 Git 分支细节、单测命令、代码路径与原始运行日志",
+    set_l1_title: "🧠 强模型救急（L1 / agy 协助排错）",
+    set_l1_desc: "连续报错或熔断时是否调用 L1 (agy) 参与诊断出方案（默认关闭省 Token，仅用 Kimi 诊断）",
+    set_autores_title: "⚡ 熔断后自动带诊断续跑",
+    set_autores_desc: "熔断后自动携带根因诊断进行极简纯修错续跑（最多 3 轮，同错立停、不再重复调高阶模型）",
+    set_prov_quick_title: "🔑 API Key、CLI 工具与本地大模型（Ollama）",
+    set_prov_quick_desc: "填写云端 API Key、检测或指定 CLI 路径、配置本地 Ollama 地址与上下文参数",
+    set_bi_quick_title: "🌐 真机页面检查（Playwright 0-Token 巡检）",
+    set_bi_quick_desc: "验收前自动打开真实页面抓取白屏、控制台报错、4xx/5xx 与截图交给 L2",
+    btn_go_config: "去配置 →",
+    btn_refresh_probe: "🔄 刷新检测",
+    psub_keys: "🔑 云端 API Key",
+    psub_ollama: "🖥 本地 Ollama",
+    psub_cli: "🧰 CLI 工具",
+    prov_cred_note: "🔒 仅保存在本机 <code>~/.aiteam/credentials.json</code>（0600 权限），绝不会写入项目或 Git。",
+    btn_save_all_changes: "💾 保存全部改动",
+    prov_ollama_heading: "本机 Ollama 服务（0 元离线）",
+    prov_probing: "检测中...",
+    btn_test_ollama: "🔍 测试连接并刷新",
+    lbl_ollama_model: "默认本地模型（点下方标签或手填）",
+    ph_ollama_model: "如 qwen2.5-coder:14b",
+    lbl_ollama_url: "服务地址 (Base URL)",
+    lbl_ollama_installed: "本机已安装模型（点击即选中）：",
+    ollama_adv_summary: "⚙ 高级推理参数（上下文窗口 / 最大输出 / 显存常驻 / 超时）",
+    lbl_ollama_ctx: "上下文窗口 (num_ctx)",
+    lbl_ollama_predict: "最大输出 (num_predict)",
+    lbl_ollama_keepalive: "显存常驻 (keep_alive)",
+    ph_ollama_keepalive: "如 30m / 1h / 0",
+    lbl_ollama_idle: "推理超时秒 (idle_timeout)",
+    btn_save_cfg: "💾 保存配置",
+    btn_set_l3_ollama: "🚀 设为 L3 编码模型",
+    btn_go_models_tab: "去「模型与策略」指派角色 →",
+    prov_cli_note: "默认自动从系统 PATH 检测；仅在系统找不到某个工具时，点对应行右侧「⚙ 路径」手动指定。",
+    btn_save_cli_paths: "💾 保存自定义路径",
+    btn_models_to_prov: "🔑 配置 API Key / CLI / 本地 Ollama →",
+    wf_step_l1: "L1 蓝图与拆任务",
+    wf_step_l3: "L3 写代码",
+    wf_step_gates: "本地 0-Token 门禁",
+    wf_step_r: "R 审代码",
+    wf_step_l2: "L2 验效果",
+    wf_step_commit: "自动存档",
+    models_live_save_hint: "✨ 任意修改会自动保存并立即生效（无需刷新或重启）",
+    btn_save_global_default: "🌍 设为所有新项目默认",
+    tip_save_global_default: "将当前配队保存为本机全局默认，以后每个新建项目自动套用",
+    lbl_bi_visual_mode: "看图验收时机:",
+    opt_bi_final_ui: "仅在最后一个 UI 任务 & 手动「🎨 UI 精修」时看图（推荐·省时间省 Token）",
+    opt_bi_every_fe: "每个涉及前端的任务都自动看图验收",
+    opt_bi_manual: "仅手动点击「🎨 UI 体检与精修」时看图",
+    lbl_bi_url: "前端页面 URL:",
+    ph_bi_url: "例如：http://127.0.0.1:5173",
+    lbl_bi_routes: "巡检路由列表:",
+    ph_bi_routes: "逗号分隔，例如：/, /projects",
+    lbl_bi_fe_cmd: "前端启动命令:",
+    ph_bi_fe_cmd: "可选（服务已启动可留空），如：cd frontend && npm run dev -- --port 5173",
+    lbl_bi_be_cmd: "后端启动命令:",
+    ph_bi_be_cmd: "可选，如：cd backend && .venv/bin/uvicorn app.main:app --port 8000",
+    lbl_bi_be_health: "后端健康检查:",
+    ph_bi_be_health: "可选，如：http://127.0.0.1:8000/health",
+    btn_bi_test_now: "🧪 立即试跑一次巡检",
+    btn_save_close: "💾 保存并关闭",
+    btn_errors_l1_off: "🧠 L1(agy)协助排错: 关",
+    tip_refresh_git: "刷新 Git 状态",
+    run_type_generic: "📦 通用项目",
+    run_source_auto: "0-Token 自动识别",
+    tip_run_redetect: "0-Token 重新扫描项目启动配置",
+    btn_run_start: "▶ 一键启动项目",
+    btn_open_browser: "🌐 在浏览器打开",
+    btn_run_install: "📦 一键安装依赖",
+    btn_run_build: "🔨 构建 / 打包",
+    run_live_output: "实时运行输出",
+    btn_copy_logs: "📋 复制日志",
+    toast_copied_logs: "已复制运行日志",
+    run_crash_title: "⚠️ 启动过程中遇到报错",
+    run_crash_hint: "你可以把真实启动报错一键交给 Quick 快修自动修复，修完后再回来点「一键启动项目」。",
+    btn_run_alt_port: "🔀 改用空闲端口重新启动",
+    btn_run_quick_port: "✎ 仍交给 Quick 调整项目端口",
+    btn_run_quick_auto: "⚡ 一键让 Quick 自动修好",
+    btn_run_quick_fill: "✎ 填入快修框微调",
+    btn_copy_cmds: "📋 复制命令",
+    btn_sync_readme: "📝 写入 README.md",
+    btn_run_ai_detect: "✨ 让 AI 识别并补充启动指南",
+    run_ai_detect_note: "按需调用 1 次轻量模型分析复杂/多服务项目并同步更新指南",
+    lbl_rg_run_cmd: "启动运行命令 (run_cmd)",
+    ph_rg_run_cmd: "例如：npm run dev 或 .venv/bin/python app.py",
+    lbl_rg_install_cmd: "首次安装依赖命令 (install_cmd)",
+    ph_rg_install_cmd: "例如：npm install 或 pip install -r requirements.txt",
+    lbl_rg_build_cmd: "构建 / 打包命令 (build_cmd，可选)",
+    ph_rg_build_cmd: "例如：npm run build",
+    lbl_rg_url: "预期访问网址 (Web 类可选，桌面端留空)",
+    ph_rg_url: "例如：http://localhost:5173",
+    lbl_rg_summary: "人话使用说明 (summary)",
+    ph_rg_summary: "一句话说明点启动后会看到什么...",
+    btn_save_run_guide: "💾 保存启动配置",
+    polish_title: "🎨 一键美化界面",
+    polish_sub: "贴一张现在的界面截图、选个喜欢的风格，AI 帮你重新打磨排版与配色（只美化外观，不会改坏功能）",
+    polish_step1_title: "贴一张现在的界面截图",
+    polish_paste_badge: "支持 ⌘V 直接粘贴",
+    polish_drop_title: "按 ⌘V 粘贴截图，或点此选图 / 拖进来",
+    polish_drop_sub: "可传当前画面，也可以顺手贴一张你喜欢的参考风格图（最多 4 张）",
+    polish_step2_title: "选个想要的风格（可多选，也可直接打字说明）",
+    polish_card_fix_title: "先修排版硬伤",
+    polish_card_fix_desc: "治文字粘连、按钮折行、缺失关闭/设置键与大面积留白",
+    polish_card_mac_title: "苹果极简浅色风",
+    polish_card_mac_desc: "柔和浅灰底 + 干净白卡片，清爽耐看有质感",
+    polish_card_lin_title: "暗黑极客高级风",
+    polish_card_lin_desc: "深邃层次底色 + 细腻微光边框，现代专业感",
+    polish_card_pap_title: "温润纸感轻盈风",
+    polish_card_pap_desc: "暖白自然配色 + 舒适呼吸留白，柔和不刺眼",
+    polish_selected: "✓ 已选",
+    ph_polish_note: "还有什么具体想法？（可选）比如：顶部数据粘在一起、没有关闭按钮、想要更宽敞一点…",
+    polish_step3_title: "本次美化使用的模型",
+    opt_polish_auto: "跟随设置默认（推荐）",
+    opt_polish_agy: "agy（看图精修强）",
+    opt_polish_kimi: "kimi（看图精修强）",
+    opt_polish_claude: "claude（看图精修强）",
+    opt_polish_codex: "codex（看图精修强）",
+    opt_polish_ds: "deepseek（纯文本）",
+    opt_polish_oll: "ollama（本机纯文本）",
+    ph_polish_model: "默认模型（可留空，或点选/手填模型名）",
+    tip_polish_capture: "网页类项目会自动顺手截一张实时画面交给 AI 看；桌面应用直接贴上面的截图即可",
+    chk_polish_capture: "自动截取网页画面",
+    chk_polish_nocommit: "改完先不自动存档",
+    btn_polish_start: "🎨 立即帮我美化",
+    btn_l1_sidebar_open: "✨ L1 助手 ▸",
+    plan_exec_title: "▶ 自动制作与运行控制",
+    tip_l3_mode: "在模型管理中切换 L3 模式",
+    tip_l1_assist: "遇到连续报错或熔断时允许调用 L1 (agy) 诊断并给出修复方案（勾选立即生效，无需刷新）",
+    tip_auto_resume: "熔断生成根因诊断后，自动使用「极简纯修错提示词」最多续跑 3 轮（同错立停、绝不重复调高阶模型；默认开启，立即生效）",
+    bp_mode_discover: "共创蓝图",
+    btn_bp_new: "🆕 重写",
+    status_off_short: "关",
+    theme_dark: "🌙 深色",
+    theme_light: "☀️ 亮色",
+    dev_mode_off: "🛠 开发者: 关",
+    status_off: "已关闭",
+    status_on: "已开启",
   },
   en: {
     stop_job: "Stop",
@@ -2793,6 +2987,200 @@ const I18N = {
     est_tokens: "Est. Tokens",
     recent_tag: "Recent",
     active_tag: "Active",
+    btn_restart_server: "🔄 Backend Updated · Restart",
+    tip_restart_server: "Backend code changed on disk — click to hot-restart server",
+    tip_run_app: "Launch this project in one click, inspect URLs, or copy standalone commands",
+    tip_settings: "Open unified settings (API Keys, CLI tools, Local Ollama, Models, Live Inspect, Errors & Theme)",
+    tip_global_ai: "Toggle the right-hand L1 Assistant sidebar (drag left border to resize)",
+    btn_chat_bp: "✨ Chat / Revise",
+    tip_chat_bp: "Open the L1 Blueprint Co-Creator & Revision assistant in the right sidebar",
+    tip_sync_bp: "Ask L1 to sync unfinished tasks with the latest blueprint (done tasks stay locked)",
+    tip_dev_spec: "View or edit the full engineering spec read by AI (.ai/SPEC.md)",
+    bp_diff_title: "✨ Blueprint Revision History",
+    bp_diff_base: "Compare with:",
+    btn_ui_polish: "🎨 UI Audit & Polish",
+    tip_ui_polish: "Paste screenshots or auto-capture so a strong vision model polishes layout and visual styling",
+    btn_chat_task: "💬 Task Planner",
+    tip_chat_task: "Open the L1 Task Planner assistant in the right sidebar",
+    dirty_guard_default: "Uncommitted local edits detected. Commit first to prevent rollbacks from overwriting your work.",
+    btn_commit_and_exec: "💾 Commit & Start",
+    tip_dirty_quick: "Keep uncommitted changes and run directly (only check when intentionally resuming WIP)",
+    delivery_title: "🎉 All features are built! Launch and try it now",
+    delivery_sub: "Startup command detected automatically — launch in one click or view standalone steps.",
+    btn_delivery_launch: "▶ Launch App",
+    btn_run_guide: "📖 Run Guide & Commands",
+    btn_open_folder_short: "📂 Open Folder",
+    tip_attach_img: "Upload or ⌘V paste screenshots / UI references (up to 4 images)",
+    tip_quick_for_task: "Link to an open task so passing Quick Fix also gets L2 verified and marked done",
+    opt_quick_standalone: "Standalone Quick Fix (no task)",
+    report_subtitle: "Exact API usage (incl. DeepSeek 50% off-peak) separated cleanly from CLI subscriptions & unreturned usage",
+    btn_ds_balance: "💰 DeepSeek Balance",
+    tip_ds_balance: "Free GET /user/balance check (0 tokens) to verify live DeepSeek balance",
+    lessons_sync_hint: "Keeps up to 15 deduplicated rules injected into L3 coding, R audit & L2 review",
+    btn_clean_legacy_mem: "🧹 Clean Legacy Handoff Noise",
+    ph_new_lesson: "Add a project rule manually (e.g., run backend tests via .venv/bin/pytest, never edit unrelated files)...",
+    btn_add_lesson: "+ Add Rule",
+    tip_resize_sidebar: "Drag to resize assistant sidebar",
+    pane_bp_tab: "✨ Blueprint",
+    pane_task_tab: "💬 Task Planner",
+    tip_collapse_sidebar: "Collapse L1 Assistant sidebar",
+    chip_bp_add: "➕ Suggest a Feature",
+    chip_bp_simplify: "✂️ Simplify Complexity",
+    chip_bp_ux: "✨ Improve User Flow",
+    drawer_task_title: "💬 L1 Task Planner",
+    btn_clear: "Clear",
+    chip_tk_progress: "📊 Audit Progress & Gaps",
+    chip_tk_split: "✂️ Split Oversized Tasks",
+    chip_tk_clean: "🧹 Remove Redundant Tasks",
+    chip_tk_sync: "🔄 Check vs Blueprint",
+    task_chat_empty_hint: "Chat with L1 to review progress or plan task changes. <strong>L1 proposes a plan first — your task board only updates after you click \"✅ Confirm & Apply\"</strong> (done tasks stay locked).",
+    ph_task_chat: "Ask L1 how to adjust tasks, or ⌘V paste a screenshot to explain changes...",
+    btn_send_task_chat: "💬 Discuss Plan with L1",
+    btn_direct_plan: "⚡ Apply Directly",
+    tip_direct_plan: "Skip discussion and let L1 update the task board immediately from your input",
+    tip_fresh_plan: "Archive the entire existing task list and rebuild from scratch based on the blueprint",
+    set_general_sub: "Theme, language, developer mode and auto-recovery switches — changes apply immediately",
+    set_theme_title: "Appearance Theme",
+    set_theme_desc: "Switch between focused Dark mode and clean Light mode",
+    set_lang_title: "Language / 界面语言",
+    set_lang_desc: "Switch Studio interface language",
+    set_dev_title: "🛠 Developer Mode",
+    set_dev_desc: "Simple plain-language view when OFF; shows Git branch details, test commands, paths & raw logs when ON",
+    set_l1_title: "🧠 L1 Escalation Assist",
+    set_l1_desc: "Allow L1 to help diagnose repeated blocks (OFF by default to save quota)",
+    set_autores_title: "⚡ Auto-Resume After Block",
+    set_autores_desc: "Automatically run up to 3 lean fix rounds using the block diagnosis (stops on repeat error)",
+    set_prov_quick_title: "🔑 API Keys, CLI Tools & Local LLM (Ollama)",
+    set_prov_quick_desc: "Configure cloud API keys, check or set CLI paths, and tune local Ollama parameters",
+    set_bi_quick_title: "🌐 Live Web Inspection (Playwright · 0 Token)",
+    set_bi_quick_desc: "Auto-open web pages before review to catch blank screens, console errors, 4xx/5xx & screenshots",
+    btn_go_config: "Configure →",
+    btn_refresh_probe: "🔄 Refresh",
+    psub_keys: "🔑 Cloud API Keys",
+    psub_ollama: "🖥 Local Ollama",
+    psub_cli: "🧰 CLI Tools",
+    prov_cred_note: "🔒 Stored locally in <code>~/.aiteam/credentials.json</code> (0600 permissions) — never committed to Git.",
+    btn_save_all_changes: "💾 Save All Changes",
+    prov_ollama_heading: "Local Ollama Server (Free & Offline)",
+    prov_probing: "Checking...",
+    btn_test_ollama: "🔍 Test & Refresh",
+    lbl_ollama_model: "Default Local Model (click chip below or type)",
+    ph_ollama_model: "e.g. qwen2.5-coder:14b",
+    lbl_ollama_url: "Base URL",
+    lbl_ollama_installed: "Installed local models (click to select):",
+    ollama_adv_summary: "⚙ Advanced Inference Parameters (num_ctx / num_predict / keep_alive / timeout)",
+    lbl_ollama_ctx: "Context Window (num_ctx)",
+    lbl_ollama_predict: "Max Output (num_predict)",
+    lbl_ollama_keepalive: "Keep Alive (keep_alive)",
+    ph_ollama_keepalive: "e.g. 30m / 1h / 0",
+    lbl_ollama_idle: "Idle Timeout (s)",
+    btn_save_cfg: "💾 Save Config",
+    btn_set_l3_ollama: "🚀 Use for L3 Coding",
+    btn_go_models_tab: "Assign Roles in Models & Policy →",
+    prov_cli_note: "Auto-detected from system PATH by default. Only click \"⚙ Path\" on a row if a tool isn't found automatically.",
+    btn_save_cli_paths: "💾 Save Custom Paths",
+    btn_models_to_prov: "🔑 Configure API Keys / CLI / Ollama →",
+    wf_step_l1: "L1 Blueprint & Plan",
+    wf_step_l3: "L3 Code",
+    wf_step_gates: "Local 0-Token Gates",
+    wf_step_r: "R Audit",
+    wf_step_l2: "L2 Verify",
+    wf_step_commit: "Auto-Commit",
+    models_live_save_hint: "✨ All changes auto-save and take effect immediately (no restart needed)",
+    btn_save_global_default: "🌍 Set as Default for New Projects",
+    tip_save_global_default: "Save this lineup as your machine default for all newly initialized projects",
+    lbl_bi_visual_mode: "Visual Check Timing:",
+    opt_bi_final_ui: "Only on final UI task & manual UI Polish (Recommended · saves time & tokens)",
+    opt_bi_every_fe: "Auto-inspect screenshots on every frontend task",
+    opt_bi_manual: "Only when manually clicking UI Audit & Polish",
+    lbl_bi_url: "Frontend URL:",
+    ph_bi_url: "e.g. http://127.0.0.1:5173",
+    lbl_bi_routes: "Routes to Check:",
+    ph_bi_routes: "Comma-separated, e.g. /, /projects",
+    lbl_bi_fe_cmd: "Frontend Start Cmd:",
+    ph_bi_fe_cmd: "Optional (leave blank if already running), e.g. cd frontend && npm run dev -- --port 5173",
+    lbl_bi_be_cmd: "Backend Start Cmd:",
+    ph_bi_be_cmd: "Optional, e.g. cd backend && .venv/bin/uvicorn app.main:app --port 8000",
+    lbl_bi_be_health: "Backend Health URL:",
+    ph_bi_be_health: "Optional, e.g. http://127.0.0.1:8000/health",
+    btn_bi_test_now: "🧪 Run Test Inspection Now",
+    btn_save_close: "💾 Save & Close",
+    btn_errors_l1_off: "🧠 L1 Assist on Errors: OFF",
+    tip_refresh_git: "Refresh Git status",
+    run_type_generic: "📦 General Project",
+    run_source_auto: "0-Token Auto-Detected",
+    tip_run_redetect: "Re-scan project startup commands (0 tokens)",
+    btn_run_start: "▶ Launch Project",
+    btn_open_browser: "🌐 Open in Browser",
+    btn_run_install: "📦 Install Dependencies",
+    btn_run_build: "🔨 Build / Package",
+    run_live_output: "Live Run Output",
+    btn_copy_logs: "📋 Copy Logs",
+    toast_copied_logs: "Run logs copied",
+    run_crash_title: "⚠️ Startup Error Detected",
+    run_crash_hint: "Send this real startup error to Quick Fix in one click, then come back and launch again.",
+    btn_run_alt_port: "🔀 Retry on a Free Port",
+    btn_run_quick_port: "✎ Ask Quick Fix to Adjust Port",
+    btn_run_quick_auto: "⚡ Auto-Fix with Quick Fix",
+    btn_run_quick_fill: "✎ Fill into Quick Fix Box",
+    btn_copy_cmds: "📋 Copy Commands",
+    btn_sync_readme: "📝 Sync README.md",
+    btn_run_ai_detect: "✨ Ask AI to Detect Run Guide",
+    run_ai_detect_note: "Runs 1 lightweight AI check to analyze complex or multi-service projects",
+    lbl_rg_run_cmd: "Run Command (run_cmd)",
+    ph_rg_run_cmd: "e.g. npm run dev or .venv/bin/python app.py",
+    lbl_rg_install_cmd: "Install Command (install_cmd)",
+    ph_rg_install_cmd: "e.g. npm install or pip install -r requirements.txt",
+    lbl_rg_build_cmd: "Build / Package Command (build_cmd, optional)",
+    ph_rg_build_cmd: "e.g. npm run build",
+    lbl_rg_url: "Expected URL (Web apps only; leave blank for desktop)",
+    ph_rg_url: "e.g. http://localhost:5173",
+    lbl_rg_summary: "Plain-English Summary (summary)",
+    ph_rg_summary: "One sentence explaining what opens when launched...",
+    btn_save_run_guide: "💾 Save Run Config",
+    polish_title: "🎨 One-Click UI Polish",
+    polish_sub: "Paste a screenshot of your current UI and pick a visual style — AI refines layout & styling without breaking logic",
+    polish_step1_title: "Attach a screenshot of your current UI",
+    polish_paste_badge: "⌘V Paste Supported",
+    polish_drop_title: "Press ⌘V to paste, or click / drag images here",
+    polish_drop_sub: "Attach your current UI and optionally a reference design you like (up to 4 images)",
+    polish_step2_title: "Choose desired styles (multi-select or write notes below)",
+    polish_card_fix_title: "Fix Layout Defects First",
+    polish_card_fix_desc: "Fix colliding text, broken button wraps, missing close/settings icons & awkward blank gaps",
+    polish_card_mac_title: "Minimal macOS Light",
+    polish_card_mac_desc: "Soft light-gray canvas + crisp white cards with subtle borders",
+    polish_card_lin_title: "Sleek Linear Dark",
+    polish_card_lin_desc: "Layered dark surfaces + crisp hairline borders for a modern pro look",
+    polish_card_pap_title: "Warm Paper Airy",
+    polish_card_pap_desc: "Warm natural off-white palette + generous breathing room",
+    polish_selected: "✓ Selected",
+    ph_polish_note: "Any specific feedback? (optional) e.g. header metrics stick together, missing close button, need more spacing...",
+    polish_step3_title: "Model for this UI Polish run",
+    opt_polish_auto: "Follow Settings Default (Recommended)",
+    opt_polish_agy: "agy (Strong Vision Polish)",
+    opt_polish_kimi: "kimi (Strong Vision Polish)",
+    opt_polish_claude: "claude (Strong Vision Polish)",
+    opt_polish_codex: "codex (Strong Vision Polish)",
+    opt_polish_ds: "deepseek (Text-only)",
+    opt_polish_oll: "ollama (Local Text-only)",
+    ph_polish_model: "Default model (leave blank or pick/type model name)",
+    tip_polish_capture: "Automatically capture a live screenshot for web projects; paste screenshots above for desktop apps",
+    chk_polish_capture: "Auto-capture live webpage screenshot",
+    chk_polish_nocommit: "Do not auto-commit after polish",
+    btn_polish_start: "🎨 Start UI Polish",
+    btn_l1_sidebar_open: "✨ L1 Assistant ▸",
+    plan_exec_title: "▶ Auto-Build & Run Controls",
+    tip_l3_mode: "Switch L3 engine & model in Settings → Models",
+    tip_l1_assist: "Allow L1 (agy) to diagnose and suggest fixes on repeated failures or circuit-breaks (takes effect immediately)",
+    tip_auto_resume: "After escalation diagnosis, auto-resume up to 3 minimal fix rounds (stops immediately on identical error; enabled by default)",
+    bp_mode_discover: "New Blueprint",
+    btn_bp_new: "🆕 New",
+    status_off_short: "OFF",
+    theme_dark: "🌙 Dark",
+    theme_light: "☀️ Light",
+    dev_mode_off: "🛠 Dev Mode: OFF",
+    status_off: "OFF",
+    status_on: "ON",
   }
 };
 
@@ -2825,6 +3213,8 @@ function setLang(l) {
   document.getElementById("lang-en").classList.toggle("active", l === "en");
   document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll("[data-i18n-title]").forEach(el => { el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll("[data-i18n-html]").forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
   lastTimelineHash = "";
   _bpVisualHash = "";
   if (typeof applyTheme === "function") applyTheme(localStorage.getItem("aiteam_theme") || "dark");
@@ -2833,8 +3223,41 @@ function setLang(l) {
     const btn = document.getElementById("devModeToggleBtn");
     if (btn) btn.textContent = devMode ? (l === "en" ? "🛠 Dev Mode: ON" : "🛠 开发者: 开") : (l === "en" ? "🛠 Dev Mode: OFF" : "🛠 开发者: 关");
   }
+  const gSidebar = document.getElementById("globalAiSidebar");
+  const gToggle = document.getElementById("globalAiToggleBtn");
+  if (gToggle) {
+    const isOpen = !(gSidebar && gSidebar.classList.contains("collapsed"));
+    gToggle.textContent = isOpen
+      ? (l === "en" ? "✨ L1 Assistant ▸" : "✨ L1 助手 ▸")
+      : (l === "en" ? "◂ ✨ Open L1 Assistant" : "◂ ✨ 打开 L1 助手");
+  }
+  if (typeof syncBpChatMode === "function") {
+    const hasSpec = Boolean(stateCache && (stateCache.spec || "").trim());
+    syncBpChatMode(hasSpec);
+  }
+  const bpFeed = document.getElementById("chatFeed");
+  if (bpFeed && !bpFeed.querySelector(".msg")) {
+    bpFeed.innerHTML = `<div class="muted" style="font-size:12.5px; line-height:1.6;">${
+      bpChatMode === "refine"
+        ? (l === "en"
+            ? "Describe any change or new idea. <strong>L1 will analyze your blueprint, share suggestions, and show a change preview before editing.</strong>"
+            : "直接说出你想新增、调整或删减的内容。<strong>L1 会先结合现有蓝图给出建议和「拟改动清单」，你点击确认后才会更新右侧蓝图。</strong>")
+        : esc(t("l1_hint"))
+    }</div>`;
+  }
   if (stateCache) renderState(stateCache);
   if (scannedProjects.length) renderScannedProjects();
+  if (typeof renderProvidersPane === "function" && typeof _providersCache !== "undefined" && _providersCache) renderProvidersPane(_providersCache);
+  if (typeof _populateModelsPane === "function" && stateCache && stateCache.models) _populateModelsPane();
+  if (typeof renderRunAppState === "function" && typeof _runAppCache !== "undefined" && (_runAppCache.guide || _runAppCache.runner)) {
+    renderRunAppState(_runAppCache.guide, _runAppCache.runner);
+  }
+  if (typeof renderGithubModal === "function" && stateCache && stateCache.github && document.getElementById("githubModalBackdrop")?.classList.contains("open")) {
+    renderGithubModal(stateCache.github);
+  }
+  if (typeof refreshErrorsModal === "function" && document.getElementById("settingsPane-errors")?.classList.contains("active") && document.getElementById("settingsModalBackdrop")?.classList.contains("open")) {
+    refreshErrorsModal();
+  }
 }
 
 function toast(msg) {
@@ -3717,10 +4140,14 @@ async function syncBlueprintToTasks() {
       // 兼容旧版尚未重启的 web.py 进程（404 Not Found 时自动降级走 /api/run/plan，照常拉起 L1！）
       if (/not found/i.test(String(err && err.message || ""))) {
         const d = (stateCache.spec_diff && stateCache.spec_diff.diff) || {};
-        const secs = (d.changed_sections || []).join("、");
+        const secs = (d.changed_sections || []).join(lang === "en" ? ", " : "、");
         const fallbackScope = d.has_changes
-          ? `请对照项目蓝图（SPEC.md）的最新修订（涉及章节：${secs || "多处"}；+${d.added || 0}/-${d.removed || 0} 行），自动同步任务看板：新增蓝图新功能任务、修改受影响的未完成任务、删除蓝图已移除的未完成任务；已完成（done）任务保持锁定。`
-          : "请对照当前完整项目蓝图（SPEC.md）与现有任务清单，自动同步任务看板：补齐蓝图尚未覆盖的功能任务，调整与蓝图不一致的未完成任务，已完成（done）任务保持锁定。";
+          ? (lang === "en"
+              ? `Sync the task board with the latest blueprint (SPEC.md) changes (sections: ${secs || "multiple"}; +${d.added || 0}/-${d.removed || 0} lines): add new feature tasks, update affected open tasks, remove obsolete open tasks, and keep done tasks locked.`
+              : `请对照项目蓝图（SPEC.md）的最新修订（涉及章节：${secs || "多处"}；+${d.added || 0}/-${d.removed || 0} 行），自动同步任务看板：新增蓝图新功能任务、修改受影响的未完成任务、删除蓝图已移除的未完成任务；已完成（done）任务保持锁定。`)
+          : (lang === "en"
+              ? "Sync the task board against the full blueprint (SPEC.md): add missing feature tasks, align mismatched open tasks, and keep done tasks locked."
+              : "请对照当前完整项目蓝图（SPEC.md）与现有任务清单，自动同步任务看板：补齐蓝图尚未覆盖的功能任务，调整与蓝图不一致的未完成任务，已完成（done）任务保持锁定。");
         await apiPost("/api/run/plan", { scope: fallbackScope });
         launched = true;
       } else {
@@ -3940,43 +4367,43 @@ function renderState(s) {
 
 const MODEL_PRESETS = {
   ollama: [
-    { val: "qwen2.5-coder:14b", label: "qwen2.5-coder:14b (本地 9GB 推荐稳定)" },
-    { val: "qwen2.5-coder:7b", label: "qwen2.5-coder:7b (本地 5GB 极速)" },
-    { val: "qwen3:14b", label: "qwen3:14b (本地 9GB)" },
-    { val: "qwen3-coder:30b", label: "qwen3-coder:30b (本地 18GB MoE)" },
+    { val: "qwen2.5-coder:14b", label: "qwen2.5-coder:14b (本地 9GB 推荐稳定)", label_en: "qwen2.5-coder:14b (Local 9GB · Recommended)" },
+    { val: "qwen2.5-coder:7b", label: "qwen2.5-coder:7b (本地 5GB 极速)", label_en: "qwen2.5-coder:7b (Local 5GB · Fast)" },
+    { val: "qwen3:14b", label: "qwen3:14b (本地 9GB)", label_en: "qwen3:14b (Local 9GB)" },
+    { val: "qwen3-coder:30b", label: "qwen3-coder:30b (本地 18GB MoE)", label_en: "qwen3-coder:30b (Local 18GB MoE)" },
   ],
   deepseek: [
-    { val: "", label: "默认 (CLI 配置)" },
-    { val: "deepseek-chat", label: "deepseek-chat (Flash / 快速)" },
-    { val: "deepseek-reasoner", label: "deepseek-reasoner (Pro / 深度思考)" },
+    { val: "", label: "默认 (CLI 配置)", label_en: "Default (CLI config)" },
+    { val: "deepseek-chat", label: "deepseek-chat (Flash / 快速)", label_en: "deepseek-chat (Flash / Fast)" },
+    { val: "deepseek-reasoner", label: "deepseek-reasoner (Pro / 深度思考)", label_en: "deepseek-reasoner (Pro / Reasoning)" },
   ],
   kimi: [
-    { val: "", label: "默认 (CLI 配置)" },
-    { val: "kimi-k2.5", label: "kimi-k2.5" },
-    { val: "kimi-k2-thinking", label: "kimi-k2-thinking (深度思考)" },
-    { val: "kimi-3.0", label: "kimi-3.0" },
-    { val: "kimi-3.1", label: "kimi-3.1" },
-    { val: "moonshot-v1-128k", label: "moonshot-v1-128k" },
+    { val: "", label: "默认 (CLI 配置)", label_en: "Default (CLI config)" },
+    { val: "kimi-k2.5", label: "kimi-k2.5", label_en: "kimi-k2.5" },
+    { val: "kimi-k2-thinking", label: "kimi-k2-thinking (深度思考)", label_en: "kimi-k2-thinking (Reasoning)" },
+    { val: "kimi-3.0", label: "kimi-3.0", label_en: "kimi-3.0" },
+    { val: "kimi-3.1", label: "kimi-3.1", label_en: "kimi-3.1" },
+    { val: "moonshot-v1-128k", label: "moonshot-v1-128k", label_en: "moonshot-v1-128k" },
   ],
   agy: [
-    { val: "", label: "默认 (CLI 配置)" },
-    { val: "gemini-2.5-pro", label: "gemini-2.5-pro (Pro)" },
-    { val: "gemini-2.5-flash", label: "gemini-2.5-flash (Flash)" },
-    { val: "gemini-3-pro", label: "gemini-3-pro" },
-    { val: "claude-sonnet-4", label: "claude-sonnet-4" },
-    { val: "claude-opus-4", label: "claude-opus-4" },
+    { val: "", label: "默认 (CLI 配置)", label_en: "Default (CLI config)" },
+    { val: "gemini-2.5-pro", label: "gemini-2.5-pro (Pro)", label_en: "gemini-2.5-pro (Pro)" },
+    { val: "gemini-2.5-flash", label: "gemini-2.5-flash (Flash)", label_en: "gemini-2.5-flash (Flash)" },
+    { val: "gemini-3-pro", label: "gemini-3-pro", label_en: "gemini-3-pro" },
+    { val: "claude-sonnet-4", label: "claude-sonnet-4", label_en: "claude-sonnet-4" },
+    { val: "claude-opus-4", label: "claude-opus-4", label_en: "claude-opus-4" },
   ],
   claude: [
-    { val: "", label: "默认 (CLI 配置)" },
-    { val: "claude-sonnet-4-5", label: "claude-sonnet-4-5" },
-    { val: "claude-opus-4", label: "claude-opus-4" },
-    { val: "claude-haiku-3-5", label: "claude-haiku-3-5 (Flash)" },
+    { val: "", label: "默认 (CLI 配置)", label_en: "Default (CLI config)" },
+    { val: "claude-sonnet-4-5", label: "claude-sonnet-4-5", label_en: "claude-sonnet-4-5" },
+    { val: "claude-opus-4", label: "claude-opus-4", label_en: "claude-opus-4" },
+    { val: "claude-haiku-3-5", label: "claude-haiku-3-5 (Flash)", label_en: "claude-haiku-3-5 (Flash)" },
   ],
   codex: [
-    { val: "", label: "默认 (CLI 配置)" },
-    { val: "o3", label: "o3 (Pro)" },
-    { val: "gpt-5", label: "gpt-5" },
-    { val: "gpt-4.1", label: "gpt-4.1" },
+    { val: "", label: "默认 (CLI 配置)", label_en: "Default (CLI config)" },
+    { val: "o3", label: "o3 (Pro)", label_en: "o3 (Pro)" },
+    { val: "gpt-5", label: "gpt-5", label_en: "gpt-5" },
+    { val: "gpt-4.1", label: "gpt-4.1", label_en: "gpt-4.1" },
   ],
 };
 
@@ -4086,7 +4513,7 @@ function _buildModelDatalistOptions(binName) {
       }
     }
   }
-  return presets.map(p => `<option value="${esc(p.val)}">${esc(p.label)}</option>`).join("");
+  return presets.map(p => `<option value="${esc(p.val)}">${esc(lang === "en" ? (p.label_en || p.label) : p.label)}</option>`).join("");
 }
 
 function _populateModelsPane() {
@@ -5176,7 +5603,7 @@ function renderFlowEvolution(flow, fallbackEvents) {
       : "";
 
     const stepDetails = [
-      (!devMode && rd.reject_reason) ? `[打回原因 (${rd.reject_by || ""})]\n${rd.reject_reason}\n\n` : "",
+      (!devMode && rd.reject_reason) ? `[${lang === "en" ? "Rejection reason" : "打回原因"} (${rd.reject_by || ""})]\n${rd.reject_reason}\n\n` : "",
       (rd.steps || []).map(s => `[${s.ts || ""}] ${s.label} (${s.status}${s.duration_s ? ", " + s.duration_s + "s" : ""}): ${s.summary}\n${s.detail ? s.detail.slice(0, 600) + "\n" : ""}`).join("\n"),
     ].join("");
 
@@ -5212,9 +5639,17 @@ function renderFlowEvolution(flow, fallbackEvents) {
     const defaultVerify = matchedTask ? (matchedTask.verify_cmd || "") : "";
     const lastReject = rounds.length ? (rounds[rounds.length - 1].reject_reason || "") : "";
     const prefillPrompt = [
-      matchedTask ? `请直接修复熔断任务 [${matchedTask.id}] ${matchedTask.title} 的剩余阻塞缺陷（保留现有合法改动，仅做最小精准修复）：` : "请根据以下熔断根因诊断直接做最小精准修复：",
+      matchedTask
+        ? (lang === "en"
+            ? `Fix the remaining blocking issue in escalated task [${matchedTask.id}] ${matchedTask.title} (keep valid changes and apply a minimal targeted fix):`
+            : `请直接修复熔断任务 [${matchedTask.id}] ${matchedTask.title} 的剩余阻塞缺陷（保留现有合法改动，仅做最小精准修复）：`)
+        : (lang === "en"
+            ? "Apply a minimal targeted fix based on the escalation diagnosis below:"
+            : "请根据以下熔断根因诊断直接做最小精准修复："),
       advText.slice(0, 1400),
-      lastReject && !advText.includes(lastReject.slice(0, 60)) ? `\n【最后一次打回详情】\n${lastReject.slice(0, 600)}` : "",
+      lastReject && !advText.includes(lastReject.slice(0, 60))
+        ? `\n${lang === "en" ? "[Last Rejection Details]" : "【最后一次打回详情】"}\n${lastReject.slice(0, 600)}`
+        : "",
     ].filter(Boolean).join("\n\n");
     const humanEsc = humanizeTechError(advText + "\n" + lastReject, "");
     const escDiagHtml = devMode
@@ -5608,7 +6043,7 @@ function renderReport(rep) {
           if (e.billing === "subscription") {
             costCell = `<span class="muted">${lang === "zh" ? "不扣 API 余额" : "Subscription"}</span>`;
           } else {
-            costCell = `<span class="muted" title="${lang === "zh" ? "该 CLI 文本模式未吐出真实 Token，此数仅为字符粗估参考，未计入上方精确 API 花费" : "CLI did not report real usage; rough estimate excluded from exact spend"}">${lang === "zh" ? "未返用量" : "Unmetered"}<div style="font-size:10px;">粗估 ≈ ${_fmtCny(e.cost_cny)}</div></span>`;
+            costCell = `<span class="muted" title="${lang === "zh" ? "该 CLI 文本模式未吐出真实 Token，此数仅为字符粗估参考，未计入上方精确 API 花费" : "CLI did not report real usage; rough estimate excluded from exact spend"}">${lang === "zh" ? "未返用量" : "Unmetered"}<div style="font-size:10px;">${lang === "zh" ? "粗估 ≈ " : "Est. ≈ "}${_fmtCny(e.cost_cny)}</div></span>`;
           }
           accTxt = `<span class="badge" style="font-size:10px;">${lang === "zh" ? "仅计次数/耗时" : "Count/Time only"}</span>`;
         } else {
@@ -5711,12 +6146,12 @@ function renderReport(rep) {
           </tr></thead>
           <tbody>${recent.map(c => {
             const tierTag = c.pricing_tier === "off_peak"
-              ? ` <span class="badge green" style="font-size:9.5px; padding:0 4px;">闲5折</span>`
-              : (c.pricing_tier === "peak" ? ` <span class="badge amber" style="font-size:9.5px; padding:0 4px;">峰</span>` : "");
-            const tokStr = c.is_exact ? `${_fmtTok(c.input_tokens)} / ${_fmtTok(c.output_tokens)}` : `<span class="muted">CLI 未返回</span>`;
+              ? ` <span class="badge green" style="font-size:9.5px; padding:0 4px;">${lang === "en" ? "Off-Peak 50%" : "闲5折"}</span>`
+              : (c.pricing_tier === "peak" ? ` <span class="badge amber" style="font-size:9.5px; padding:0 4px;">${lang === "en" ? "Peak" : "峰"}</span>` : "");
+            const tokStr = c.is_exact ? `${_fmtTok(c.input_tokens)} / ${_fmtTok(c.output_tokens)}` : `<span class="muted">${lang === "en" ? "CLI N/A" : "CLI 未返回"}</span>`;
             const costStr = c.billing === "free"
               ? "¥0.00"
-              : (c.is_exact ? `${_fmtCny(c.cost_cny)}${tierTag}` : (c.billing === "subscription" ? `<span class="muted">订阅</span>` : `<span class="muted">≈${_fmtCny(c.cost_cny)}</span>`));
+              : (c.is_exact ? `${_fmtCny(c.cost_cny)}${tierTag}` : (c.billing === "subscription" ? `<span class="muted">${lang === "en" ? "Subscription" : "订阅"}</span>` : `<span class="muted">≈${_fmtCny(c.cost_cny)}</span>`));
             return `
             <tr>
               <td class="num" style="text-align:left; font-size:11px;">${esc((c.ts || "").slice(5))}</td>
@@ -6070,6 +6505,41 @@ function prefillBpChat(text) {
   inp.focus();
 }
 
+function prefillBpQuickChip(key) {
+  const zh = lang !== "en";
+  const map = {
+    add_feature: zh
+      ? "我想新增一个核心功能，帮我评估应该加在哪个模块、怎么设计更顺手："
+      : "I want to add a new core feature — please advise which module it belongs in and how to design it cleanly: ",
+    simplify: zh
+      ? "帮我审视当前蓝图，有哪些多余复杂的地方可以精简掉？"
+      : "Review the current blueprint and suggest unnecessary complexity we can simplify.",
+    optimize_ux: zh
+      ? "从普通用户视角看，当前使用流程哪里可以优化得更简单顺手？"
+      : "From an everyday user's perspective, where can we make the user flow simpler and smoother?",
+  };
+  prefillBpChat(map[key] || "");
+}
+
+function sendTaskQuickChip(key) {
+  const zh = lang !== "en";
+  const map = {
+    audit_progress: zh
+      ? "根据现在的任务完成进度，帮我盘点还有哪些功能没完成，并给出下一步调整建议"
+      : "Review current task progress, list remaining gaps, and recommend next adjustments.",
+    split_big: zh
+      ? "检查当前未完成任务里有没有体量过大容易失败的任务，建议怎么拆细？"
+      : "Check open tasks for any oversized items likely to fail and suggest how to split them.",
+    clean_dup: zh
+      ? "帮我检查待办任务里有没有重复或无用的任务，建议删除哪些？"
+      : "Inspect pending tasks for duplicates or redundant work and suggest which ones to remove.",
+    sync_bp: zh
+      ? "对照最新项目蓝图检查一下，任务看板有没有遗漏或过时的未完成任务？"
+      : "Compare the task board against the latest blueprint and flag any missing or outdated open tasks.",
+  };
+  sendTaskChatMessage(map[key] || "");
+}
+
 function startFromHero() {
   const val = document.getElementById("heroGoalInput").value.trim();
   if (!val) return toast(t("ph_idea"));
@@ -6103,10 +6573,10 @@ function updateReplyFromSelections() {
   const parts = [];
   if (bpChatMode === "refine") {
     Object.keys(_bpSelectedOpts).sort().forEach(k => parts.push(`${k}: ${_bpSelectedOpts[k]}`));
-    if (_bpAdoptedSugs.size) parts.push((lang === "zh" ? "采纳建议：" : "Adopted: ") + Array.from(_bpAdoptedSugs).join("；"));
+    if (_bpAdoptedSugs.size) parts.push((lang === "zh" ? "采纳建议：" : "Adopted: ") + Array.from(_bpAdoptedSugs).join(lang === "en" ? "; " : "；"));
   } else {
     Object.keys(selectedOpts).sort().forEach(k => parts.push(`${k}: ${selectedOpts[k]}`));
-    if (adoptedSuggestions.size) parts.push((lang === "zh" ? "采纳建议：" : "Adopted: ") + Array.from(adoptedSuggestions).join("；"));
+    if (adoptedSuggestions.size) parts.push((lang === "zh" ? "采纳建议：" : "Adopted: ") + Array.from(adoptedSuggestions).join(lang === "en" ? "; " : "；"));
   }
   const inp = document.getElementById("l1UnifiedInput");
   if (inp) inp.value = parts.join(" | ");
@@ -6290,7 +6760,7 @@ function _readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("读取图片失败"));
+    reader.onerror = () => reject(new Error(lang === "en" ? "Failed to read image" : "读取图片失败"));
     reader.readAsDataURL(file);
   });
 }
@@ -6418,7 +6888,7 @@ async function generateBlueprint() {
   for (const p of extraImgs) { if (!_l1DiscoverImages.includes(p)) _l1DiscoverImages.push(p); }
   if (reply || extraImgs.length) {
     const last = window._lastL1Turn || {};
-    l1History.push({ understanding: last.understanding || "", suggestions: last.suggestions || [], user: reply || "请参考附带的图片风格", images: extraImgs });
+    l1History.push({ understanding: last.understanding || "", suggestions: last.suggestions || [], user: reply || (lang === "en" ? "Please refer to the attached reference images" : "请参考附带的图片风格"), images: extraImgs });
     if (inp) inp.value = "";
     clearAttachedImages("bp");
   }
@@ -6447,7 +6917,7 @@ async function applyBlueprintRevision(pIdx, btnEl) {
   const prop = _bpProposals[pIdx] || {};
   const extraParts = [];
   Object.keys(_bpSelectedOpts).sort().forEach(k => extraParts.push(`${k}: ${_bpSelectedOpts[k]}`));
-  if (_bpAdoptedSugs.size) extraParts.push("同时采纳以下建议：" + Array.from(_bpAdoptedSugs).join("；"));
+  if (_bpAdoptedSugs.size) extraParts.push((lang === "en" ? "Also adopt these suggestions: " : "同时采纳以下建议：") + Array.from(_bpAdoptedSugs).join(lang === "en" ? "; " : "；"));
   const inp = document.getElementById("l1UnifiedInput");
   const extraNote = (inp && inp.value || "").trim();
   const note = [prop.revision_brief || prop.understanding || "", extraParts.join(" | "), extraNote].filter(Boolean).join("\n");
@@ -6499,18 +6969,14 @@ function resetTaskChat() {
   _taskAdoptedSugs.clear();
   const feed = document.getElementById("taskChatFeed");
   if (feed) {
-    feed.innerHTML = `<div class="muted" style="font-size:12.5px; line-height:1.6;">${
-      lang === "en"
-        ? "Chat with L1 to review progress or plan task changes. <strong>L1 proposes changes first and only updates the board after you click Confirm.</strong>"
-        : "在这里直接和 L1 聊任务规划：问进度、提新增/修改/删除想法。<strong>L1 会先给出建议方案，你点击「✅ 确认应用」后才会更新右侧任务清单</strong>（已完成任务自动锁定）。"
-    }</div>`;
+    feed.innerHTML = `<div class="muted" id="taskChatEmptyHint" style="font-size:12.5px; line-height:1.6;" data-i18n-html="task_chat_empty_hint">${t("task_chat_empty_hint")}</div>`;
   }
 }
 
 function _syncTaskInputFromSelections() {
   const parts = [];
   Object.keys(_taskSelectedOpts).sort().forEach(k => parts.push(`${k}: ${_taskSelectedOpts[k]}`));
-  if (_taskAdoptedSugs.size) parts.push((lang === "zh" ? "采纳建议：" : "Adopted: ") + Array.from(_taskAdoptedSugs).join("；"));
+  if (_taskAdoptedSugs.size) parts.push((lang === "zh" ? "采纳建议：" : "Adopted: ") + Array.from(_taskAdoptedSugs).join(lang === "en" ? "; " : "；"));
   const inp = document.getElementById("taskChatInput");
   if (inp) inp.value = parts.join(" | ");
 }
@@ -6613,7 +7079,7 @@ async function applyTaskProposal(pIdx, btnEl) {
   const prop = _taskProposals[pIdx] || {};
   const extraParts = [];
   Object.keys(_taskSelectedOpts).sort().forEach(k => extraParts.push(`${k}: ${_taskSelectedOpts[k]}`));
-  if (_taskAdoptedSugs.size) extraParts.push("同时采纳以下建议：" + Array.from(_taskAdoptedSugs).join("；"));
+  if (_taskAdoptedSugs.size) extraParts.push((lang === "en" ? "Also adopt these suggestions: " : "同时采纳以下建议：") + Array.from(_taskAdoptedSugs).join(lang === "en" ? "; " : "；"));
   const inp = document.getElementById("taskChatInput");
   const extraNote = (inp && inp.value || "").trim();
   const instruction = [prop.plan_instruction || prop.reply || "", extraParts.join(" | "), extraNote].filter(Boolean).join("\n");
@@ -6856,10 +7322,22 @@ function closeUiPolishModal() {
 }
 
 const _POLISH_PRESET_TEXTS = {
-  fix_layout: "彻底修复排版与样式硬伤：补齐所有缺失的 CSS 类名、清理过时 max-width 与废旧样式，解决文字/指标黏连、按钮和胶囊乱折行、表单霸占首屏、悬浮原生滚动条以及图标按钮隐身问题。",
-  macos: "整体升级为精致的苹果 macOS 极简浅色原生风：柔和浅灰画布底色、高对比通透白卡片、1px 细腻边框与柔阴影、统一矢量图标和克制主色。",
-  linear: "整体升级为 Linear / Raycast 风格的深色极客质感：深邃层次底色、微光细边框、高可读字体层级与克制精致交互。",
-  paper: "整体升级为温润纸感轻盈风：暖白自然底色、舒适呼吸留白、圆润温和按钮与愉悦空状态提示。",
+  fix_layout: {
+    zh: "彻底修复排版与样式硬伤：补齐所有缺失的 CSS 类名、清理过时 max-width 与废旧样式，解决文字/指标黏连、按钮和胶囊乱折行、表单霸占首屏、悬浮原生滚动条以及图标按钮隐身问题。",
+    en: "Fix core layout & CSS defects first: restore missing CSS classes, clean stale max-width/legacy rules, eliminate colliding text/metrics, awkward button/pill wrapping, oversized forms, intrusive scrollbars, and invisible icon buttons.",
+  },
+  macos: {
+    zh: "整体升级为精致的苹果 macOS 极简浅色原生风：柔和浅灰画布底色、高对比通透白卡片、1px 细腻边框与柔阴影、统一矢量图标和克制主色。",
+    en: "Upgrade to a refined minimal macOS light aesthetic: soft light-gray canvas, crisp white elevated cards, 1px hairline borders with subtle shadows, consistent vector icons, and a restrained accent palette.",
+  },
+  linear: {
+    zh: "整体升级为 Linear / Raycast 风格的深色极客质感：深邃层次底色、微光细边框、高可读字体层级与克制精致交互。",
+    en: "Upgrade to a sleek Linear/Raycast dark aesthetic: layered dark surfaces, subtle hairline borders, crisp typographic hierarchy, and restrained micro-interactions.",
+  },
+  paper: {
+    zh: "整体升级为温润纸感轻盈风：暖白自然底色、舒适呼吸留白、圆润温和按钮与愉悦空状态提示。",
+    en: "Upgrade to a warm airy paper aesthetic: natural off-white canvas, generous whitespace, soft rounded controls, and friendly empty states.",
+  },
 };
 
 function togglePolishStyle(btnEl) {
@@ -6879,7 +7357,8 @@ async function runUiPolish() {
   const customNote = ((document.getElementById("polishNoteInput") || {}).value || "").trim();
   const chosenNotes = [];
   document.querySelectorAll("#polishStyleGrid .polish-style-card.selected").forEach(c => {
-    const txt = _POLISH_PRESET_TEXTS[c.dataset.preset];
+    const entry = _POLISH_PRESET_TEXTS[c.dataset.preset];
+    const txt = entry ? (lang === "en" ? entry.en : entry.zh) : "";
     if (txt) chosenNotes.push(txt);
   });
   if (customNote) chosenNotes.push(customNote);
@@ -7017,13 +7496,13 @@ function copyTextValue(text, okMsg) {
     navigator.clipboard.writeText(str).then(() => toast(okMsg || (lang === "en" ? "Copied!" : "已复制"))).catch(() => {
       const ta = document.createElement("textarea");
       ta.value = str; document.body.appendChild(ta); ta.select();
-      try { document.execCommand("copy"); toast(okMsg || "已复制"); } catch (e) {}
+      try { document.execCommand("copy"); toast(okMsg || (lang === "en" ? "Copied!" : "已复制")); } catch (e) {}
       document.body.removeChild(ta);
     });
   } else {
     const ta = document.createElement("textarea");
     ta.value = str; document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); toast(okMsg || "已复制"); } catch (e) {}
+    try { document.execCommand("copy"); toast(okMsg || (lang === "en" ? "Copied!" : "已复制")); } catch (e) {}
     document.body.removeChild(ta);
   }
 }
@@ -7184,7 +7663,7 @@ function renderRunAppState(guide, runner) {
         consolePre.textContent = r.output;
         if (nearBottom) consolePre.scrollTop = consolePre.scrollHeight;
       }
-      if (consoleTitle) consoleTitle.textContent = r.cmd ? `$ ${r.cmd}` : "实时运行输出";
+      if (consoleTitle) consoleTitle.textContent = r.cmd ? `$ ${r.cmd}` : t("run_live_output");
     }
   }
 
@@ -7372,7 +7851,7 @@ async function syncProjectReadme() {
   try {
     const res = await apiPost("/api/app/readme/sync", {});
     renderRunAppState(res.guide || _runAppCache.guide, _runAppCache.runner);
-    toast(res.message || "已更新 README.md");
+    toast(res.message || (lang === "en" ? "README.md updated" : "已更新 README.md"));
   } catch (e) {
     toast(e.message);
   } finally {
@@ -7390,7 +7869,9 @@ async function sendStartupErrorToQuick(autoStart) {
   const r = _runAppCache.runner || {};
   const cmdStr = r.cmd || (_runAppCache.guide && _runAppCache.guide.run_cmd) || "";
   const errTail = (r.tail_error || r.output || "").trim().slice(-1800);
-  const goal = `修复项目启动报错：运行 \`${cmdStr}\` 异常退出（退出码 ${r.exit_code ?? "?"}），请定位并修复真实报错，确保项目可正常启动。\n\n[启动报错输出]\n${errTail}`;
+  const goal = lang === "en"
+    ? `Fix project startup error: running \`${cmdStr}\` exited abnormally (code ${r.exit_code ?? "?"}). Diagnose and fix the root cause so the project starts cleanly.\n\n[Startup Error Output]\n${errTail}`
+    : `修复项目启动报错：运行 \`${cmdStr}\` 异常退出（退出码 ${r.exit_code ?? "?"}），请定位并修复真实报错，确保项目可正常启动。\n\n[启动报错输出]\n${errTail}`;
   closeRunAppModal();
   if (autoStart) {
     try {
@@ -7519,7 +8000,7 @@ function renderProvidersPane(data) {
             <button type="button" class="ghost prov-eye-btn" onclick="toggleProvKeyVisibility('${item.key}')" title="${lang === "en" ? "Show/Hide" : "显示/隐藏"}">👁</button>
           </div>
           <details class="prov-adv-details" ${hasCustomUrl ? "open" : ""}>
-            <summary>⚙ ${lang === "en" ? "Custom Base URL / Proxy" : "自定义中转 / Base URL"}${hasCustomUrl ? " · 已设置" : ""}</summary>
+            <summary>⚙ ${lang === "en" ? "Custom Base URL / Proxy" : "自定义中转 / Base URL"}${hasCustomUrl ? (lang === "en" ? " · Set" : " · 已设置") : ""}</summary>
             <input id="provUrl_${item.key}" style="width:100%; box-sizing:border-box; font-size:12px;" type="text" value="${esc(customBaseUrl)}" placeholder="${esc(info.default_base_url || "")}" />
           </details>
           <div class="prov-card-actions">
@@ -7619,7 +8100,7 @@ function renderProvidersPane(data) {
       const pullCmd = "ollama pull qwen2.5-coder:14b";
       chipsEl.innerHTML = `
         <span class="muted" style="font-size:12px;">${lang === "en" ? "No local models detected." : "暂未检测到本地模型，可点右侧复制拉取命令："}</span>
-        <button type="button" class="prov-chip" onclick="copyTextValue('${pullCmd}', '已复制拉取命令：${pullCmd}')">📋 ${pullCmd}</button>`;
+        <button type="button" class="prov-chip" onclick="copyTextValue('${pullCmd}', '${lang === "en" ? "Copied pull command: " : "已复制拉取命令："}${pullCmd}')">📋 ${pullCmd}</button>`;
     }
   }
   const ollMsg = document.getElementById("provOllamaTestMsg");
@@ -7654,7 +8135,7 @@ function renderProvidersPane(data) {
         ? `<div class="prov-path-mono" title="${esc(c.path)}">${esc(c.path)}</div>`
         : (c.note ? `<div class="prov-cli-role">${esc(c.note)}</div>` : "");
       const hintBtn = !c.ready && c.install_hint
-        ? `<button type="button" class="ghost" style="font-size:11px; padding:3px 8px;" onclick="copyTextValue('${esc(c.install_hint).replace(/'/g, "\\'")}', '已复制安装命令')">📋 ${lang === "en" ? "Install" : "安装命令"}</button>`
+        ? `<button type="button" class="ghost" style="font-size:11px; padding:3px 8px;" onclick="copyTextValue('${esc(c.install_hint).replace(/'/g, "\\'")}', '${lang === "en" ? "Install command copied" : "已复制安装命令"}')">📋 ${lang === "en" ? "Install" : "安装命令"}</button>`
         : "";
       const hasCustom = Boolean((c.custom_path || "").trim());
       const pathBtn = c.customizable
