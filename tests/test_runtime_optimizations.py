@@ -1464,6 +1464,93 @@ class ReliabilityHardeningTests(unittest.TestCase):
             self.assertTrue(changed)
             self.assertIn("chrome://extensions/", (root / "README.md").read_text(encoding="utf-8"))
 
+    def test_ui_english_i18n_completeness(self):
+        import re
+        import shutil
+        import subprocess
+        from html.parser import HTMLParser
+
+        ui_path = Path(__file__).resolve().parent.parent / "ui" / "index.html"
+        src = ui_path.read_text(encoding="utf-8")
+        cjk_re = re.compile(r"[\u4e00-\u9fff]")
+
+        m_i18n = re.search(r"const I18N = (\{[\s\S]*?\n\});", src)
+        self.assertIsNotNone(m_i18n, "ui/index.html 缺少 const I18N 定义")
+
+        node_bin = shutil.which("node")
+        if node_bin:
+            res = subprocess.run(
+                [node_bin, "-e", f"const I18N = {m_i18n.group(1)}; console.log(JSON.stringify(I18N));"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            i18n = json.loads(res.stdout)
+            zh_keys = set(i18n["zh"].keys())
+            en_keys = set(i18n["en"].keys())
+            self.assertEqual(zh_keys - en_keys, set(), f"仅在 I18N.zh 中的 key: {sorted(zh_keys - en_keys)}")
+            self.assertEqual(en_keys - zh_keys, set(), f"仅在 I18N.en 中的 key: {sorted(en_keys - zh_keys)}")
+
+            leaked_cjk = {
+                k: v for k, v in i18n["en"].items()
+                if cjk_re.search(str(v)) and k != "set_lang_title"
+            }
+            self.assertEqual(leaked_cjk, {}, f"I18N.en 含未翻译中文: {leaked_cjk}")
+        else:
+            zh_keys = en_keys = set()
+
+        body_start = src.index("<body")
+        script_start = src.index("<script>", body_start)
+        body_html = src[body_start:script_start]
+        body_start_line = src[:body_start].count("\n") + 1
+
+        if zh_keys:
+            for attr in ("data-i18n", "data-i18n-ph", "data-i18n-title", "data-i18n-html"):
+                for m in re.finditer(rf'{attr}="([^"]+)"', body_html):
+                    key = m.group(1)
+                    self.assertIn(key, zh_keys, f"HTML 引用了缺失的 {attr}={key!r}")
+                    self.assertIn(key, en_keys, f"HTML 引用了缺失英文的 {attr}={key!r}")
+
+            for key in sorted(set(re.findall(r'\bt\(["\']([a-zA-Z0-9_]+)["\']\)', src[m_i18n.end():]))):
+                self.assertIn(key, zh_keys, f"JS t({key!r}) 缺失于 I18N.zh")
+                self.assertIn(key, en_keys, f"JS t({key!r}) 缺失于 I18N.en")
+
+        class _StaticI18nAudit(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.issues = []
+
+            def handle_starttag(self, tag, attrs):
+                ad = dict(attrs)
+                ln = self.getpos()[0] + body_start_line - 1
+                if "placeholder" in ad and cjk_re.search(ad["placeholder"] or "") and "data-i18n-ph" not in ad:
+                    self.issues.append(f"L{ln}: <{tag}> placeholder missing data-i18n-ph")
+                if "title" in ad and cjk_re.search(ad["title"] or "") and "data-i18n-title" not in ad:
+                    self.issues.append(f"L{ln}: <{tag}> title missing data-i18n-title")
+                has_i18n = ("data-i18n" in ad) or ("data-i18n-html" in ad) or ad.get("id") == "lang-zh"
+                if tag not in ("input", "br", "hr", "img", "meta", "link"):
+                    self.stack.append((tag, has_i18n))
+
+            def handle_endtag(self, tag):
+                for i in range(len(self.stack) - 1, -1, -1):
+                    if self.stack[i][0] == tag:
+                        self.stack = self.stack[:i]
+                        break
+
+            def handle_data(self, data):
+                txt = data.strip()
+                if not txt or not cjk_re.search(txt):
+                    return
+                if any(item[1] for item in self.stack):
+                    return
+                ln = self.getpos()[0] + body_start_line - 1
+                self.issues.append(f"L{ln}: untranslated static text {txt[:40]!r}")
+
+        parser = _StaticI18nAudit()
+        parser.feed(body_html)
+        self.assertEqual(parser.issues, [], f"发现未接入 data-i18n 的静态中文元素: {parser.issues[:10]}")
+
 
 if __name__ == "__main__":
     unittest.main()
